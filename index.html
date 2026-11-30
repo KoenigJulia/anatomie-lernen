@@ -1438,26 +1438,20 @@ let playingKey = null;
 const PLAY_LABEL = {};
 function setPlaying(key){
   playingKey = key;
-  document.querySelectorAll("[data-pkey]").forEach(b=>{
-    if(!(b.dataset.pkey in PLAY_LABEL)) PLAY_LABEL[b.dataset.pkey] = b.innerHTML;
-    const on = b.dataset.pkey === key;
-    b.classList.toggle("stop-mode", on);
-    b.innerHTML = on ? "■ Stopp" : PLAY_LABEL[b.dataset.pkey];
-    b.setAttribute("aria-pressed", on);
-  });
+  const rs = document.getElementById("readStop");
+  if(rs){ if(key){ rs.textContent = "■ Abspielen stoppen"; rs.hidden = false; } else rs.hidden = true; }
 }
 function playBtn(btn, key, getRows){
   if(!btn) return;
   PLAY_LABEL[key] = btn.innerHTML;
-  if(playingKey === key){ btn.classList.add("stop-mode"); btn.innerHTML = "■ Stopp"; }
-  btn.onclick = ()=>{ if(playingKey === key){ stopAll(); return; } playQueue(getRows(), key); };
+  btn.onclick = ()=> playQueue(getRows(), key);
 }
 function stopAll(){ queueId++; if(synth) synth.cancel(); clearPlaying(); $("stop").hidden=true; setPlaying(null); }
 function playQueue(entries, key){
   if(!synth){ $("noTTS").hidden=false; return; }
   if(!entries.length) return;
   stopAll(); const id=queueId; let i=0; const rate=parseFloat(state.rate);
-  if(entries.length>1) $("stop").hidden=false;
+  if(entries.length>1 && !key) $("stop").hidden=false;
   if(key) setPlaying(key);
   const next=()=>{
     if(id!==queueId) return; clearPlaying();
@@ -2726,7 +2720,7 @@ function readTexts(texts, onDone, onStart){
   const id = queueId, chunks = texts.flatMap(speechChunks);
   const rate = Math.min(1.1, parseFloat(state.rate) + 0.15), v = germanVoice();
   let i = 0;
-  $("readStop").hidden = false;
+  $("readStop").textContent = "■ Vorlesen stoppen"; $("readStop").hidden = false;
   const next = ()=>{
     if(id !== queueId) return;
     if(i >= chunks.length){ $("readStop").hidden = true; onDone && onDone(); return; }
