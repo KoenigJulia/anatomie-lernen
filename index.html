@@ -141,12 +141,8 @@ body{margin:0}
 #logoutBtn{margin-left:8px}
 [hidden]{display:none!important}
 
-/* Suchleiste am Handy beim Scrollen ausblenden */
-@media (max-width:760px){
-  .bar{transition:transform .25s ease, box-shadow .25s ease}
-  .bar.bar-hidden{transform:translateY(calc(-100% - env(safe-area-inset-top, 0px)))}
-}
-@media (max-width:760px) and (prefers-reduced-motion:reduce){ .bar{transition:none} }
+/* Suchleiste am Handy: bleibt oben auf der Seite und scrollt normal mit weg */
+@media (max-width:760px){ .bar{position:static} }
 /* Überkapitel */
 .vgroup{margin-top:34px}
 .grp-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-bottom:10px;border-bottom:2px solid var(--line);margin-bottom:4px}
@@ -2482,29 +2478,6 @@ $("aiOk").onclick = async ()=>{
 };
 document.addEventListener("keydown", e=>{ if(e.key === "Escape"){ if(!$("aiDlg").hidden) $("aiDlg").hidden = true; else if(!$("aiPdfDlg").hidden && !$("aiGo").disabled) $("aiPdfDlg").hidden = true; } });
 
-/* ---------- Suchleiste am Handy beim Scrollen ausblenden ---------- */
-(function(){
-  const bar = document.getElementById("barArea"); if(!bar) return;
-  const mq = matchMedia("(max-width: 760px)");
-  let lastY = window.scrollY, ticking = false, sentinel = null;
-  const show = ()=> bar.classList.remove("bar-hidden");
-  function onScroll(){
-    ticking = false;
-    const y = Math.max(0, window.scrollY);
-    if(!mq.matches || bar.hidden){ show(); lastY = y; return; }
-    if(bar.contains(document.activeElement) && document.activeElement.matches("input,select")){ show(); lastY = y; return; }
-    if(!sentinel){ sentinel = document.createElement("div"); sentinel.style.height = "0"; bar.parentNode.insertBefore(sentinel, bar); }
-    const barTop = sentinel.getBoundingClientRect().top + window.scrollY;
-    if(y < barTop + 10){ show(); }
-    else if(y > lastY + 8){ bar.classList.add("bar-hidden"); }
-    else if(y < lastY - 8){ show(); }
-    if(Math.abs(y - lastY) > 8 || y < barTop + 10) lastY = y;
-  }
-  window.addEventListener("scroll", ()=>{ if(!ticking){ ticking = true; requestAnimationFrame(onScroll); } }, {passive:true});
-  mq.addEventListener ? mq.addEventListener("change", show) : mq.addListener(show);
-  bar.addEventListener("focusin", show);
-  window.addEventListener("hashchange", show);
-})();
 </script>
 </body>
 </html>
