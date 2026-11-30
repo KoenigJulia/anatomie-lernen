@@ -324,6 +324,14 @@ body{margin:0}
 .ai-item details{margin:6px 0 0 26px;font-size:13.5px}
 .ai-item summary{cursor:pointer;color:var(--accent);font-size:12.5px}
 .ai-item .rich{margin-top:6px;font-size:13.5px}
+/* Stopp-Modus der Abspielen-Knöpfe */
+.btn.stop-mode{border-color:var(--mark);color:var(--mark);background:var(--surface)}
+/* Vorlesen bei Prüfungsfragen */
+.st-read{font-size:15px}
+.stone.reading{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.lcat-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.ln-read{padding:5px 10px;font-size:12.5px}
+.read-stop{position:fixed;right:calc(16px + env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:45;border-color:var(--mark);color:var(--mark);background:var(--surface);box-shadow:0 6px 20px rgba(0,0,0,.15)}
 /* Vokabel-Lernmodus */
 .vcard{align-items:center;text-align:center;justify-content:center}
 .v-q{font-size:13px;color:var(--muted)}
@@ -674,13 +682,14 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
       <div class="field"><label for="lnCatSel">Kapitel</label><select id="lnCatSel"></select></div>
       <label class="chk"><input type="checkbox" id="lnOnlyOpen"> nur Fragen, die ich noch nicht gewusst habe</label>
       <label class="chk"><input type="checkbox" id="lnShuffle" checked> zufällige Reihenfolge</label>
+      <label class="chk"><input type="checkbox" id="lnAuto"> Frage und Antwort automatisch vorlesen</label>
       <p class="hint" id="lnSetupInfo"></p>
       <div><button class="btn primary big" type="button" id="lnStart">Los geht's</button></div>
     </div>
 
     <div id="lnRun" hidden>
       <div class="lcard" id="lnCard">
-        <div class="lcat" id="lnCat"></div>
+        <div class="lcat-row"><div class="lcat" id="lnCat"></div><button type="button" class="btn ln-read" id="lnRead" title="Vorlesen (Taste V)">🔊 Vorlesen</button></div>
         <div class="ql-editor rich lq" id="lnQ"></div>
         <div class="la" id="lnAwrap" hidden>
           <div class="ldiv">Antwort</div>
@@ -764,6 +773,7 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
 <div id="printArea" aria-hidden="true"></div>
 
 <div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="Bild"><button type="button" class="lb-close" aria-label="Schließen">✕</button><img id="lbImg" alt=""><div class="lb-cap" id="lbCap"></div></div>
+<button class="btn read-stop" id="readStop" type="button" hidden>■ Vorlesen stoppen</button>
 <div class="toast" id="toast" role="status" hidden></div>
 <footer id="vokFooter"><div class="wrap">
   <p><b>Deutsche Stimme installieren</b> (falls die Aussprache englisch klingt):<br>
@@ -1200,7 +1210,7 @@ function render(){
     if(!g){ G[g] = {body:out, rows:[], hidden:false, nCats:0, nWords:0, loose:true}; return; }
     const gColl = !q && isColl("vg", g || "—");
     const gs = document.createElement("section"); gs.className = "vgroup";
-    gs.innerHTML = `<div class="grp-head"><button class="cat-toggle" type="button" aria-expanded="${!gColl}" title="${gColl?"Überkapitel aufklappen":"Überkapitel zuklappen"}"><span class="chev" aria-hidden="true"></span><h2 class="grp-title"></h2></button><span class="n"></span><span class="grp-btns"><button class="btn" type="button" data-gcoll>Kapitel einklappen</button><button class="btn" type="button" data-gplay>${playIcon} Abspielen</button><button class="btn" type="button" data-glearn>🎓 Lernen</button></span></div><div class="grp-body"></div>`;
+    gs.innerHTML = `<div class="grp-head"><button class="cat-toggle" type="button" aria-expanded="${!gColl}" title="${gColl?"Überkapitel aufklappen":"Überkapitel zuklappen"}"><span class="chev" aria-hidden="true"></span><h2 class="grp-title"></h2></button><span class="n"></span><span class="grp-btns"><button class="btn" type="button" data-gcoll>Kapitel einklappen</button><button class="btn" type="button" data-gplay data-pkey="${esc("g:"+g)}">${playIcon} Abspielen</button><button class="btn" type="button" data-glearn>🎓 Lernen</button></span></div><div class="grp-body"></div>`;
     gs.querySelector(".grp-title").textContent = g || "Ohne Überkapitel";
     gs.querySelector(".cat-toggle").onclick = ()=>{ if(q) return; setColl("vg", [g || "—"], !gColl); render(); };
     const gh = gs.querySelector(".grp-head");
@@ -1228,7 +1238,7 @@ function render(){
     }
     const body = gs.querySelector(".grp-body"); body.hidden = gColl;
     G[g] = {sec:gs, body, rows:[], hidden:gColl, nCats:0, nWords:0};
-    gs.querySelector("[data-gplay]").onclick = ()=> playQueue(G[g].rows);
+    playBtn(gs.querySelector("[data-gplay]"), "g:"+g, ()=>G[g].rows);
     gs.querySelector("[data-glearn]").onclick = ()=> openVLearn("g:"+g);
   });
   ordered.forEach(cat=>{
@@ -1238,7 +1248,7 @@ function render(){
     const items = words.filter(w=>(w.cat||NOCAT)===cat && (!q || norm(w.lat).includes(q) || norm(w.de).includes(q)));
     if(!items.length) return; shown += items.length;
     const sec=document.createElement("section"); sec.className="cat";
-    sec.innerHTML = `<div class="cat-head"><button class="cat-toggle" type="button"><span class="chev" aria-hidden="true"></span><h2></h2></button><span class="n">${items.length} ${items.length===1?"Begriff":"Begriffe"}</span><button class="btn" type="button">${playIcon} Abspielen</button><button class="btn" type="button" data-vlearn>🎓 Lernen</button></div>`;
+    sec.innerHTML = `<div class="cat-head"><button class="cat-toggle" type="button"><span class="chev" aria-hidden="true"></span><h2></h2></button><span class="n">${items.length} ${items.length===1?"Begriff":"Begriffe"}</span><button class="btn" type="button" data-pkey="${esc("c:"+cat)}">${playIcon} Abspielen</button><button class="btn" type="button" data-vlearn>🎓 Lernen</button></div>`;
     sec.querySelector("h2").textContent = cat;
     const ci = catImgs[cat], head = sec.querySelector(".cat-head"), n = head.querySelector(".n");
     const tools = document.createElement("span"); tools.className = "cat-img-tools";
@@ -1311,7 +1321,7 @@ function render(){
       });
       list.appendChild(r); rows.push(entry); grp.rows.push(entry); visible.push(entry);
     });
-    sec.querySelector(".cat-head .btn").onclick=()=>playQueue(rows);
+    playBtn(sec.querySelector(".cat-head .btn"), "c:"+cat, ()=>rows);
     sec.querySelector("[data-vlearn]").onclick=()=>openVLearn("c:"+cat);
     sec.appendChild(list); grp.body.appendChild(sec);
   });
@@ -1424,15 +1434,34 @@ function voiceInfo(){
 function utter(text, rate, v){ const u=new SpeechSynthesisUtterance(text); v = v || pickVoice(); if(v) u.voice=v; u.lang=v?v.lang:"de-DE"; u.rate=rate; return u; }
 let queueId=0;
 function clearPlaying(){ document.querySelectorAll(".item.playing").forEach(e=>e.classList.remove("playing")); }
-function stopAll(){ queueId++; if(synth) synth.cancel(); clearPlaying(); $("stop").hidden=true; }
-function playQueue(entries){
+let playingKey = null;
+const PLAY_LABEL = {};
+function setPlaying(key){
+  playingKey = key;
+  document.querySelectorAll("[data-pkey]").forEach(b=>{
+    if(!(b.dataset.pkey in PLAY_LABEL)) PLAY_LABEL[b.dataset.pkey] = b.innerHTML;
+    const on = b.dataset.pkey === key;
+    b.classList.toggle("stop-mode", on);
+    b.innerHTML = on ? "■ Stopp" : PLAY_LABEL[b.dataset.pkey];
+    b.setAttribute("aria-pressed", on);
+  });
+}
+function playBtn(btn, key, getRows){
+  if(!btn) return;
+  PLAY_LABEL[key] = btn.innerHTML;
+  if(playingKey === key){ btn.classList.add("stop-mode"); btn.innerHTML = "■ Stopp"; }
+  btn.onclick = ()=>{ if(playingKey === key){ stopAll(); return; } playQueue(getRows(), key); };
+}
+function stopAll(){ queueId++; if(synth) synth.cancel(); clearPlaying(); $("stop").hidden=true; setPlaying(null); }
+function playQueue(entries, key){
   if(!synth){ $("noTTS").hidden=false; return; }
   if(!entries.length) return;
   stopAll(); const id=queueId; let i=0; const rate=parseFloat(state.rate);
   if(entries.length>1) $("stop").hidden=false;
+  if(key) setPlaying(key);
   const next=()=>{
     if(id!==queueId) return; clearPlaying();
-    if(i>=entries.length){ $("stop").hidden=true; return; }
+    if(i>=entries.length){ $("stop").hidden=true; setPlaying(null); return; }
     const e=entries[i++];
     if(e.el){ e.el.classList.add("playing"); if(entries.length>1 && e.el.offsetParent) e.el.scrollIntoView({block:"center",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"}); }
     const vv=pickVoice(); const u=utter(e.say || customSay(e.l) || respell(e.l,state.mode,voiceLang(vv)),rate,vv);
@@ -1493,7 +1522,7 @@ function savePrefs(){
   }, 600);
 }
 $("stop").onclick=stopAll;
-$("playAll").onclick=()=>playQueue(visible);
+$("playAll").dataset.pkey = "all"; playBtn($("playAll"), "all", ()=>visible);
 $("hideDe").onclick=e=>{ state.hide=!state.hide; e.currentTarget.setAttribute("aria-pressed",state.hide); document.body.classList.toggle("hide-de",state.hide); document.querySelectorAll(".de.shown").forEach(x=>x.classList.remove("shown")); };
 $("exportBtn").onclick=exportWords;
 (function boot(){
@@ -1738,10 +1767,11 @@ function renderQ(){
   const items = list.filter(q=>(q.cat||QNOCAT)===c);
   const coll = !searching && isColl("q", c);
   const sec = document.createElement("section"); sec.className = "cat qcat";
-  sec.innerHTML = `<div class="cat-head"><button class="cat-toggle" type="button" aria-expanded="${!coll}" title="${coll?"Kapitel aufklappen":"Kapitel zuklappen"}"><span class="chev" aria-hidden="true"></span><h2></h2></button><span class="n">${items.length} ${items.length===1?"Frage":"Fragen"} · ${items.filter(q=>q.known).length} gewusst</span><button class="btn" type="button" data-learn>${playIcon} Kapitel lernen</button></div><div class="stones"></div>`;
+  sec.innerHTML = `<div class="cat-head"><button class="cat-toggle" type="button" aria-expanded="${!coll}" title="${coll?"Kapitel aufklappen":"Kapitel zuklappen"}"><span class="chev" aria-hidden="true"></span><h2></h2></button><span class="n">${items.length} ${items.length===1?"Frage":"Fragen"} · ${items.filter(q=>q.known).length} gewusst</span><span class="grp-btns"><button class="btn" type="button" data-qplay>${playIcon} Abspielen</button><button class="btn" type="button" data-learn>🎓 Kapitel lernen</button></span></div><div class="stones"></div>`;
   sec.querySelector("h2").textContent = c;
   sec.querySelector(".cat-toggle").onclick = ()=>{ if(searching) return; setColl("q", [c], !coll); renderQ(); };
   sec.querySelector("[data-learn]").onclick = ()=> openLearn(c);
+  sec.querySelector("[data-qplay]").onclick = ()=> readQuestions(items);
   const box = sec.querySelector(".stones"); box.hidden = coll;
   items.forEach((q, qi)=>{
     const open = qState.open.has(q.id), confirming = qState.confirmDel === q.id;
@@ -1751,6 +1781,7 @@ function renderQ(){
       <div class="st-a ql-editor rich" ${open?"":"hidden"}></div>
       <div class="st-foot">
         <button type="button" class="st-toggle">${open?"Antwort verbergen":"Antwort zeigen"}</button>
+        <button class="icon st-read" type="button" aria-label="Frage und Antwort vorlesen" title="Vorlesen">🔊</button>
         ${confirming
           ? `<button class="confirm" type="button" data-a="really">Löschen</button><button class="icon" type="button" data-a="cancel" aria-label="Abbrechen">✕</button>`
           : `<button class="icon" type="button" data-a="edit" aria-label="Bearbeiten" title="Bearbeiten">${editIcon}</button><button class="icon del" type="button" data-a="del" aria-label="Löschen" title="Löschen">${delIcon}</button>`}
@@ -1759,6 +1790,8 @@ function renderQ(){
     st.querySelector(".st-q").innerHTML = sanitize(q.q_html);
     st.querySelector(".st-a").innerHTML = sanitize(q.a_html);
     st.querySelector(".st-toggle").onclick = ()=>{ open ? qState.open.delete(q.id) : qState.open.add(q.id); renderQ(); };
+    st.querySelector(".st-read").onclick = ()=> readQuestions([q]);
+    st.dataset.qid = q.id;
     st.querySelector(".st-known").onclick = ()=> setKnown(q, !q.known);
     st.querySelectorAll("[data-a]").forEach(b=> b.onclick = async ()=>{
       const a = b.dataset.a;
@@ -1811,7 +1844,7 @@ function openLearn(cat){
   $("learn").hidden = false; document.body.style.overflow = "hidden";
   $("lnStart").focus();
 }
-function closeLearn(){ $("learn").hidden = true; document.body.style.overflow = ""; renderQ(); }
+function closeLearn(){ stopAll(); $("learn").hidden = true; document.body.style.overflow = ""; renderQ(); }
 function startDeck(list){
   L.source = list.slice(); L.deck = $("lnShuffle").checked ? shuffle(list.slice()) : list.slice();
   L.i = 0; L.res = {}; lnPanel("lnRun"); showCard();
@@ -1825,9 +1858,12 @@ function showCard(){
   $("lnProg").textContent = `${L.i+1} / ${L.deck.length}`;
   $("lnBarFill").style.width = (L.i / L.deck.length * 100) + "%";
   $("lnPrev").disabled = L.i === 0;
+  stopAll();
+  if($("lnAuto").checked) readTexts([htmlToText(q.q_html)]);
   $("lnShow").focus();
 }
-function reveal(){ if(L.shown) return; L.shown = true; $("lnAwrap").hidden = false; $("lnShow").hidden = true; $("lnRate").hidden = false; $("lnYes").focus(); }
+function reveal(){ if(L.shown) return; L.shown = true; $("lnAwrap").hidden = false; $("lnShow").hidden = true; $("lnRate").hidden = false; $("lnYes").focus();
+  if($("lnAuto").checked) readTexts(["Antwort.", htmlToText(L.deck[L.i].a_html)]); }
 function rate(ok){
   const q = L.deck[L.i]; L.res[q.id] = ok;
   if(!!q.known !== ok) setKnown(q, ok);
@@ -2672,6 +2708,49 @@ document.addEventListener("keydown", e=>{
   else if(V.shown && (e.key === "2" || e.key === "ArrowRight")){ e.preventDefault(); vRate(true); }
   else if(e.key === "p" || e.key === "P"){ e.preventDefault(); vSay(V.deck[V.i]); }
 });
+
+/* ================= Vorlesen von Prüfungsfragen ================= */
+function germanVoice(){ const de = voices.filter(isDe); return de.find(v=>/de-AT/i.test(v.lang) && v.localService) || de.find(v=>v.localService) || de[0] || null; }
+function speechChunks(text){
+  const t = String(text||"").replace(/[•▪◦]/g," ").replace(/\s*\n+\s*/g,". ").replace(/\.\s*\./g,".").replace(/\s+/g," ").trim();
+  if(!t) return [];
+  const parts = t.match(/[^.!?;:]+[.!?;:]*/g) || [t];
+  const out = []; let cur = "";
+  parts.forEach(p=>{ p = p.trim(); if(!p) return; if((cur + " " + p).length > 220 && cur){ out.push(cur); cur = p; } else cur = cur ? cur + " " + p : p; });
+  if(cur) out.push(cur);
+  return out.flatMap(c=> c.length <= 260 ? [c] : c.match(/.{1,240}(\s|$)/g).map(s=>s.trim()));
+}
+function readTexts(texts, onDone, onStart){
+  if(!synth){ flash("Dein Browser stellt keine Sprachausgabe bereit.", true); return; }
+  stopAll();
+  const id = queueId, chunks = texts.flatMap(speechChunks);
+  const rate = Math.min(1.1, parseFloat(state.rate) + 0.15), v = germanVoice();
+  let i = 0;
+  $("readStop").hidden = false;
+  const next = ()=>{
+    if(id !== queueId) return;
+    if(i >= chunks.length){ $("readStop").hidden = true; onDone && onDone(); return; }
+    const u = utter(chunks[i++], rate, v);
+    u.onend = ()=> setTimeout(next, 120); u.onerror = ()=> setTimeout(next, 120);
+    synth.speak(u);
+  };
+  onStart && onStart();
+  next();
+}
+function readQuestions(list){
+  const markReading = id=>{ document.querySelectorAll(".stone.reading").forEach(e=>e.classList.remove("reading")); const el = id && document.querySelector(`.stone[data-qid="${CSS.escape(id)}"]`); if(el){ el.classList.add("reading"); if(el.offsetParent) el.scrollIntoView({block:"nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"}); } };
+  let k = 0; const startId = ()=>{};
+  const one = ()=>{
+    if(k >= list.length){ markReading(null); return; }
+    const q = list[k++];
+    readTexts([ (list.length > 1 ? "Frage " + k + ". " : "") + htmlToText(q.q_html), "Antwort.", htmlToText(q.a_html) ], ()=> setTimeout(one, 500), ()=> markReading(q.id));
+  };
+  one();
+}
+$("readStop").onclick = ()=>{ stopAll(); document.querySelectorAll(".stone.reading").forEach(e=>e.classList.remove("reading")); };
+(function(){ const orig = stopAll; window.stopAll = stopAll = function(){ orig(); const rs = document.getElementById("readStop"); if(rs) rs.hidden = true; }; })();
+$("lnRead").onclick = ()=>{ const q = L.deck[L.i]; if(!q) return; readTexts(L.shown ? [htmlToText(q.q_html), "Antwort.", htmlToText(q.a_html)] : [htmlToText(q.q_html)]); };
+document.addEventListener("keydown", e=>{ if(!$("learn").hidden && !$("lnRun").hidden && (e.key==="v"||e.key==="V") && !e.target.matches("input,select,textarea")){ e.preventDefault(); $("lnRead").click(); } });
 </script>
 </body>
 </html>
