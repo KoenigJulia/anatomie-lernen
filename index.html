@@ -99,6 +99,8 @@ section.cat{margin-top:26px}
 .play:hover,.item.playing .play{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .lat{min-width:0}
 .lat .w{font-family:var(--f-latin);font-style:italic;font-weight:500;font-size:18px;line-height:1.25;overflow-wrap:anywhere}
+.ph-edit{background:none;border:0;padding:0;margin:0;text-align:left;cursor:pointer;display:block}
+.ph-edit:hover{color:var(--accent);text-decoration:underline dotted}
 .lat .ph{font-family:var(--f-mono);font-size:11.5px;color:var(--muted);overflow-wrap:anywhere}
 .de{min-width:0;overflow-wrap:anywhere}
 .acts{display:flex;gap:4px}
@@ -687,7 +689,7 @@ function respellWord(w, mode){
     s = s.replace(/ph/g,"f").replace(/th/g,"t").replace(/rh/g,"r").replace(/ch/g,"k");
     s = s.replace(/qu/g,"kw").replace(/c/g,"k");
   }
-  s = s.replace(/v/g,"w").replace(/y/g, mode==="med" ? "i" : "ü");
+  s = s.replace(/v/g,"w").replace(/coccy/g,"cocci").replace(/k-zy/g,"k-zi").replace(/y/g,"ü");
   s = s.replace(/eu(?!r)/g,"e-u").replace(/ei/g,"e-i").replace(/ie/g,"i-e");
   return cap ? s[0].toUpperCase()+s.slice(1) : s;
 }
@@ -1171,13 +1173,14 @@ function render(){
       const confirming = state.confirmDel===w.id;
       r.innerHTML = `<button class="play" type="button" aria-label="${esc(w.lat)} anhören">${playIcon}</button>
         ${withImg ? (w.img ? `<button class="thumb" type="button" aria-label="Bild zu ${esc(w.lat)} vergrößern"><img alt="" loading="lazy" src="${esc(imgUrls[w.img]||"")}"></button>` : `<span class="thumb-empty"></span>`) : ""}
-        <div class="lat"><div class="w">${esc(w.lat)}</div><div class="ph">${customSay(w.lat) ? esc(customSay(w.lat)) + " ✎" : esc(respell(w.lat,state.mode))}</div></div>
+        <div class="lat"><div class="w">${esc(w.lat)}</div><button type="button" class="ph ph-edit" title="Aussprache anpassen">${customSay(w.lat) ? esc(customSay(w.lat)) + " ✎" : esc(respell(w.lat,state.mode))}</button></div>
         <div class="de">${esc(w.de)}</div>
         <div class="acts">${canWrite ? (confirming
           ? `<button class="confirm" type="button" data-a="really">Löschen</button><button class="icon" type="button" data-a="cancel" aria-label="Abbrechen">✕</button>`
           : `<button class="icon" type="button" data-a="edit" aria-label="Bearbeiten" title="Bearbeiten">${editIcon}</button><button class="icon del" type="button" data-a="del" aria-label="Löschen" title="Löschen">${delIcon}</button>`) : ""}</div>`;
       const entry={el:r,l:w.lat,d:w.de};
       r.querySelector(".play").onclick=()=>playQueue([entry]);
+      const phb = r.querySelector(".ph-edit"); if(phb) phb.onclick=()=>{ if(!canWrite) return; state.editing=w.id; state.focusSay=true; state.confirmDel=null; render(); };
       const th = r.querySelector(".thumb"); if(th) th.onclick=()=>openLightbox(w);
       r.querySelector(".de").onclick=e=>e.currentTarget.classList.add("shown");
       r.querySelectorAll("[data-a]").forEach(b=>b.onclick=async ()=>{
@@ -1223,7 +1226,8 @@ function editRow(w){
   const sayIn = r.querySelector(".say-in"); sayIn.value = customSay(w.lat);
   sayIn.placeholder = "automatisch: " + respell(w.lat, state.mode);
   r.querySelector("[data-a=hear]").onclick=()=>playQueue([{el:null,l:il.value.trim()||w.lat,d:id.value.trim(),say:sayIn.value.trim()}]);
-  setTimeout(()=>il.focus(),0);
+  if(state.focusSay){ state.focusSay=false; setTimeout(()=>{ sayIn.focus(); if(!sayIn.value) { sayIn.value = respell(w.lat, state.mode); sayIn.select(); } },0); }
+  else setTimeout(()=>il.focus(),0);
   r.querySelector("[data-a=x]").onclick=()=>{ state.editing=null; render(); };
   r.addEventListener("submit", async e=>{
     e.preventDefault();
