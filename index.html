@@ -324,6 +324,17 @@ body{margin:0}
 .ai-item details{margin:6px 0 0 26px;font-size:13.5px}
 .ai-item summary{cursor:pointer;color:var(--accent);font-size:12.5px}
 .ai-item .rich{margin-top:6px;font-size:13.5px}
+/* Vokabel-Lernmodus */
+.vcard{align-items:center;text-align:center;justify-content:center}
+.v-q{font-size:13px;color:var(--muted)}
+.v-face{display:flex;flex-direction:column;align-items:center;gap:8px}
+.v-lat{font-family:var(--f-latin);font-style:italic;font-weight:500;font-size:clamp(28px,6vw,40px);line-height:1.15;overflow-wrap:anywhere}
+.v-ph{font-family:var(--f-mono);font-size:13px;color:var(--muted)}
+.v-de{font-family:var(--f-display);font-size:clamp(24px,5vw,32px);font-weight:600;line-height:1.2;overflow-wrap:anywhere}
+.vcard .la{width:100%;align-items:center}
+.v-say{margin-top:4px}
+#vlReset.danger{color:var(--mark)}
+.row-start{align-items:center}
 /* Lernmodus */
 .learn{position:fixed;inset:0;z-index:40;background:var(--bg);overflow-y:auto;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 .learn-top{background:var(--surface);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:2}
@@ -471,6 +482,7 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
       <input id="q" type="search" placeholder="Suchen (Latein oder Deutsch) …" aria-label="Begriffe suchen">
     </div>
     <button class="btn" id="hideDe" aria-pressed="false">Deutsch verdecken</button>
+    <button class="btn" id="vLearnBtn" type="button">🎓 Lernmodus</button>
     <button class="btn" id="playAll">▶ Alle abspielen</button>
     <button class="btn" id="collAll" type="button" hidden>Alle einklappen</button>
     <button class="btn stop" id="stop" hidden>■ Stopp</button>
@@ -598,6 +610,56 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
   <div id="tOut" class="qgroups"></div>
 </div>
 </section>
+
+<div class="learn" id="vlearn" hidden role="dialog" aria-modal="true" aria-label="Lernmodus Vokabeln">
+  <div class="learn-top"><div class="wrap learn-top-in">
+    <b class="learn-title">Vokabeln lernen</b>
+    <span class="ln-prog" id="vlProg"></span>
+    <div class="ln-bar" aria-hidden="true"><i id="vlBarFill"></i></div>
+    <button class="btn" type="button" id="vlClose">Beenden</button>
+  </div></div>
+  <div class="wrap learn-body">
+    <div class="ln-panel" id="vlSetup">
+      <h2>Was möchtest du lernen?</h2>
+      <div class="field"><label for="vlSel">Auswahl</label><select id="vlSel"></select></div>
+      <div class="field"><label for="vlDir">Abfragerichtung</label>
+        <select id="vlDir"><option value="ld">Latein → Deutsch</option><option value="dl">Deutsch → Latein</option><option value="mix">gemischt</option></select></div>
+      <label class="chk"><input type="checkbox" id="vlOnlyOpen"> nur Vokabeln, die ich noch nicht gewusst habe</label>
+      <label class="chk"><input type="checkbox" id="vlShuffle" checked> zufällige Reihenfolge</label>
+      <label class="chk"><input type="checkbox" id="vlAuto" checked> lateinisches Wort automatisch vorlesen</label>
+      <p class="hint" id="vlSetupInfo"></p>
+      <div class="row-start"><button class="btn primary big" type="button" id="vlStart">Los geht's</button><button class="linkbtn" type="button" id="vlReset" hidden>Fortschritt dieser Auswahl zurücksetzen</button></div>
+    </div>
+    <div id="vlRun" hidden>
+      <div class="lcard vcard" id="vlCard">
+        <div class="lcat" id="vlCat"></div>
+        <div class="v-q" id="vlQ"></div>
+        <div class="v-face" id="vlFront"></div>
+        <div class="la" id="vlAwrap" hidden><div class="ldiv">Lösung</div><div class="v-face" id="vlBack"></div></div>
+      </div>
+      <div class="lctrl">
+        <button class="btn primary big" type="button" id="vlShow">Aufdecken <kbd>Leertaste</kbd></button>
+        <div class="ln-rate" id="vlRate" hidden>
+          <button class="btn big ln-no" type="button" id="vlNo">✗ Nochmal <kbd>1</kbd></button>
+          <button class="btn big ln-yes" type="button" id="vlYes">✓ Gewusst <kbd>2</kbd></button>
+        </div>
+        <div class="ln-nav">
+          <button class="linkbtn" type="button" id="vlPrev">‹ Vorherige</button>
+          <button class="linkbtn" type="button" id="vlSkip">Überspringen ›</button>
+        </div>
+      </div>
+    </div>
+    <div class="ln-panel" id="vlEnd" hidden>
+      <h2>Durchgang geschafft</h2>
+      <p class="ln-sum" id="vlSum"></p>
+      <div class="row-start">
+        <button class="btn primary big" type="button" id="vlRepeat">Nicht gewusste wiederholen</button>
+        <button class="btn big" type="button" id="vlAgain">Alles nochmal</button>
+        <button class="btn big" type="button" id="vlDone">Fertig</button>
+      </div>
+    </div>
+  </div>
+</div>
 
 <div class="learn" id="learn" hidden role="dialog" aria-modal="true" aria-label="Lernmodus">
   <div class="learn-top"><div class="wrap learn-top-in">
@@ -779,7 +841,7 @@ const local = {
   get(k,d){ try{ const v = localStorage.getItem("meinlat_"+k); return v===null? d : JSON.parse(v);}catch(e){ return d; } },
   set(k,v){ try{ localStorage.setItem("meinlat_"+k, JSON.stringify(v)); }catch(e){} }
 };
-const state = { q:"", cat:"alle", hide:false, mode:local.get("mode","med"), rate:local.get("rate","0.85"), sayDe:local.get("sayDe",false), say:local.get("say",{}) || {}, coll:(()=>{ const c=local.get("coll",null); return c && Array.isArray(c.vok) && Array.isArray(c.q) ? c : {vok:[],q:[]}; })(), voices:(()=>{ const v=local.get("voices",null); if(Array.isArray(v)) return v; const o=local.get("voice",""); return o?[o]:[]; })(), editing:null, confirmDel:null, parentEdit:null, claudeKey:"", claudeModel:"sonnet" };
+const state = { q:"", cat:"alle", hide:false, mode:local.get("mode","med"), rate:local.get("rate","0.85"), sayDe:local.get("sayDe",false), say:local.get("say",{}) || {}, coll:(()=>{ const c=local.get("coll",null); return c && Array.isArray(c.vok) && Array.isArray(c.q) ? c : {vok:[],q:[]}; })(), voices:(()=>{ const v=local.get("voices",null); if(Array.isArray(v)) return v; const o=local.get("voice",""); return o?[o]:[]; })(), editing:null, confirmDel:null, parentEdit:null, claudeKey:"", claudeModel:"sonnet", vknown:{} };
 const $ = id => document.getElementById(id);
 const NOCAT = "Ohne Kapitel";
 let words = [];          // {id, lat, de, cat, created}
@@ -1138,7 +1200,7 @@ function render(){
     if(!g){ G[g] = {body:out, rows:[], hidden:false, nCats:0, nWords:0, loose:true}; return; }
     const gColl = !q && isColl("vg", g || "—");
     const gs = document.createElement("section"); gs.className = "vgroup";
-    gs.innerHTML = `<div class="grp-head"><button class="cat-toggle" type="button" aria-expanded="${!gColl}" title="${gColl?"Überkapitel aufklappen":"Überkapitel zuklappen"}"><span class="chev" aria-hidden="true"></span><h2 class="grp-title"></h2></button><span class="n"></span><span class="grp-btns"><button class="btn" type="button" data-gcoll>Kapitel einklappen</button><button class="btn" type="button" data-gplay>${playIcon} Abspielen</button></span></div><div class="grp-body"></div>`;
+    gs.innerHTML = `<div class="grp-head"><button class="cat-toggle" type="button" aria-expanded="${!gColl}" title="${gColl?"Überkapitel aufklappen":"Überkapitel zuklappen"}"><span class="chev" aria-hidden="true"></span><h2 class="grp-title"></h2></button><span class="n"></span><span class="grp-btns"><button class="btn" type="button" data-gcoll>Kapitel einklappen</button><button class="btn" type="button" data-gplay>${playIcon} Abspielen</button><button class="btn" type="button" data-glearn>🎓 Lernen</button></span></div><div class="grp-body"></div>`;
     gs.querySelector(".grp-title").textContent = g || "Ohne Überkapitel";
     gs.querySelector(".cat-toggle").onclick = ()=>{ if(q) return; setColl("vg", [g || "—"], !gColl); render(); };
     const gh = gs.querySelector(".grp-head");
@@ -1167,6 +1229,7 @@ function render(){
     const body = gs.querySelector(".grp-body"); body.hidden = gColl;
     G[g] = {sec:gs, body, rows:[], hidden:gColl, nCats:0, nWords:0};
     gs.querySelector("[data-gplay]").onclick = ()=> playQueue(G[g].rows);
+    gs.querySelector("[data-glearn]").onclick = ()=> openVLearn("g:"+g);
   });
   ordered.forEach(cat=>{
     if(state.cat!=="alle" && state.cat!==cat) return;
@@ -1175,7 +1238,7 @@ function render(){
     const items = words.filter(w=>(w.cat||NOCAT)===cat && (!q || norm(w.lat).includes(q) || norm(w.de).includes(q)));
     if(!items.length) return; shown += items.length;
     const sec=document.createElement("section"); sec.className="cat";
-    sec.innerHTML = `<div class="cat-head"><button class="cat-toggle" type="button"><span class="chev" aria-hidden="true"></span><h2></h2></button><span class="n">${items.length} ${items.length===1?"Begriff":"Begriffe"}</span><button class="btn" type="button">${playIcon} Abspielen</button></div>`;
+    sec.innerHTML = `<div class="cat-head"><button class="cat-toggle" type="button"><span class="chev" aria-hidden="true"></span><h2></h2></button><span class="n">${items.length} ${items.length===1?"Begriff":"Begriffe"}</span><button class="btn" type="button">${playIcon} Abspielen</button><button class="btn" type="button" data-vlearn>🎓 Lernen</button></div>`;
     sec.querySelector("h2").textContent = cat;
     const ci = catImgs[cat], head = sec.querySelector(".cat-head"), n = head.querySelector(".n");
     const tools = document.createElement("span"); tools.className = "cat-img-tools";
@@ -1249,6 +1312,7 @@ function render(){
       list.appendChild(r); rows.push(entry); grp.rows.push(entry); visible.push(entry);
     });
     sec.querySelector(".cat-head .btn").onclick=()=>playQueue(rows);
+    sec.querySelector("[data-vlearn]").onclick=()=>openVLearn("c:"+cat);
     sec.appendChild(list); grp.body.appendChild(sec);
   });
   groupNames.forEach(g=>{
@@ -1407,6 +1471,7 @@ function applyPrefs(d){
   if(typeof d.claudeKey === "string") state.claudeKey = d.claudeKey;
   if(d.claudeModel === "sonnet" || d.claudeModel === "haiku") state.claudeModel = d.claudeModel;
   if(typeof d.claudeWs === "string") state.claudeWs = d.claudeWs;
+  if(d.vknown && typeof d.vknown === "object") state.vknown = d.vknown;
   if(d.coll && Array.isArray(d.coll.vok) && Array.isArray(d.coll.q)){ state.coll = d.coll; local.set("coll", d.coll); if(typeof renderQ === "function") renderQ(); }
   $("mode").value = state.mode; $("rate").value = state.rate; $("sayDe").checked = state.sayDe;
   loadVoices(); render();
@@ -1422,7 +1487,7 @@ function savePrefs(){
   if(!session || !prefsOk) return;
   clearTimeout(prefsTimer);
   prefsTimer = setTimeout(async ()=>{
-    const d = {voices:state.voices, mode:state.mode, rate:state.rate, sayDe:state.sayDe, say:state.say, coll:state.coll, claudeKey:state.claudeKey||"", claudeModel:state.claudeModel||"sonnet", claudeWs:state.claudeWs||""};
+    const d = {voices:state.voices, mode:state.mode, rate:state.rate, sayDe:state.sayDe, say:state.say, coll:state.coll, claudeKey:state.claudeKey||"", claudeModel:state.claudeModel||"sonnet", claudeWs:state.claudeWs||"", vknown:state.vknown||{}};
     const {error} = await sb.from("prefs").upsert({user_id:session.user.id, data:d, updated_at:new Date().toISOString()}, {onConflict:"user_id"});
     if(error){ prefsOk = !/prefs|relation|schema cache/i.test(error.message||""); if(prefsOk) flash("Einstellungen konnten nicht im Konto gespeichert werden.", true); }
   }, 600);
@@ -2478,6 +2543,135 @@ $("aiOk").onclick = async ()=>{
 };
 document.addEventListener("keydown", e=>{ if(e.key === "Escape"){ if(!$("aiDlg").hidden) $("aiDlg").hidden = true; else if(!$("aiPdfDlg").hidden && !$("aiGo").disabled) $("aiPdfDlg").hidden = true; } });
 
+
+/* ================= Lernmodus für Vokabeln ================= */
+const V = { deck:[], src:[], i:0, shown:false, res:{}, dir:"ld", cardDir:"ld" };
+const vKnown = id=> !!(state.vknown && state.vknown[id]);
+function vSetKnown(id, ok){
+  if(!state.vknown) state.vknown = {};
+  if(ok) state.vknown[id] = 1; else delete state.vknown[id];
+  savePrefs();
+}
+function vPanel(id){ ["vlSetup","vlRun","vlEnd"].forEach(p=> $(p).hidden = p!==id); }
+function vSelection(){
+  const sel = $("vlSel").value;
+  return words.filter(w=>{
+    const c = w.cat || NOCAT;
+    if(sel === "alle") return true;
+    if(sel.startsWith("g:")) return parents[c] === sel.slice(2);
+    if(sel.startsWith("c:")) return c === sel.slice(2);
+    return true;
+  }).filter(w=> !$("vlOnlyOpen").checked || !vKnown(w.id));
+}
+function vSetupInfo(){
+  const sel = $("vlSel").value;
+  const all = words.filter(w=>{ const c = w.cat||NOCAT; return sel==="alle" || (sel.startsWith("g:") ? parents[c]===sel.slice(2) : c===sel.slice(2)); });
+  const known = all.filter(w=>vKnown(w.id)).length, n = vSelection().length;
+  $("vlSetupInfo").textContent = n ? `${n} ${n===1?"Vokabel":"Vokabeln"} im Stapel · insgesamt ${known} von ${all.length} gewusst.` : (all.length ? `Alle ${all.length} Vokabeln dieser Auswahl hast du schon gewusst. Entferne den Haken bei „nur noch nicht gewusste“ oder setze den Fortschritt zurück.` : "Für diese Auswahl gibt es keine Vokabeln.");
+  $("vlStart").disabled = !n;
+  $("vlReset").hidden = !known;
+  $("vlReset").textContent = vResetConfirm ? "Wirklich zurücksetzen?" : "Fortschritt dieser Auswahl zurücksetzen";
+  $("vlReset").classList.toggle("danger", vResetConfirm);
+}
+let vResetConfirm = false;
+function openVLearn(preset){
+  if(!words.length){ flash("Leg zuerst ein paar Vokabeln an.", true); return; }
+  stopAll();
+  const cats = catsInOrder(), groups = [...new Set(cats.map(c=>parents[c]).filter(Boolean))];
+  $("vlSel").innerHTML = `<option value="alle">Alle Vokabeln</option>`
+    + (groups.length ? `<optgroup label="Überkapitel">${groups.map(g=>`<option value="g:${esc(g)}">${esc(g)}</option>`).join("")}</optgroup>` : "")
+    + `<optgroup label="Kapitel">${cats.map(c=>`<option value="c:${esc(c)}">${esc(c)}</option>`).join("")}</optgroup>`;
+  $("vlSel").value = typeof preset === "string" ? preset : (state.cat !== "alle" ? "c:" + state.cat : "alle");
+  if(!$("vlSel").value) $("vlSel").value = "alle";
+  vResetConfirm = false; vSetupInfo(); vPanel("vlSetup");
+  $("vlProg").textContent = ""; $("vlBarFill").style.width = "0";
+  $("vlearn").hidden = false; document.body.style.overflow = "hidden";
+  $("vlStart").focus();
+}
+function closeVLearn(){ stopAll(); $("vlearn").hidden = true; document.body.style.overflow = ""; render(); }
+function vStart(list){
+  V.src = list.slice(); V.dir = $("vlDir").value;
+  V.deck = $("vlShuffle").checked ? shuffle(list.slice()) : list.slice();
+  V.i = 0; V.res = {}; vPanel("vlRun"); vShow();
+}
+function vSay(w){ playQueue([{el:null, l:w.lat, d:""}]); }
+function vFace(w, side){
+  // side: "lat" oder "de"
+  if(side === "lat"){
+    const ph = customSay(w.lat) || respell(w.lat, state.mode);
+    return `<div class="v-lat"></div><div class="v-ph"></div><button type="button" class="btn v-say">${playIcon} Anhören <kbd>P</kbd></button>`.replace('<div class="v-ph"></div>', `<div class="v-ph">${esc(ph)}</div>`);
+  }
+  return `<div class="v-de"></div>`;
+}
+function vFill(box, w, side){
+  box.innerHTML = vFace(w, side);
+  if(side === "lat"){ box.querySelector(".v-lat").textContent = w.lat; box.querySelector(".v-say").onclick = e=>{ e.stopPropagation(); vSay(w); }; }
+  else box.querySelector(".v-de").textContent = w.de;
+}
+function vShow(){
+  if(V.i >= V.deck.length) return vFinish();
+  const w = V.deck[V.i]; V.shown = false;
+  V.cardDir = V.dir === "mix" ? (Math.random() < .5 ? "ld" : "dl") : V.dir;
+  const front = V.cardDir === "ld" ? "lat" : "de", back = front === "lat" ? "de" : "lat";
+  const c = w.cat || NOCAT;
+  $("vlCat").textContent = (parents[c] ? parents[c] + " · " : "") + c;
+  vFill($("vlFront"), w, front); vFill($("vlBack"), w, back);
+  $("vlQ").textContent = front === "lat" ? "Was heißt das auf Deutsch?" : "Wie heißt das auf Latein?";
+  $("vlAwrap").hidden = true; $("vlShow").hidden = false; $("vlRate").hidden = true;
+  $("vlProg").textContent = `${V.i+1} / ${V.deck.length}`;
+  $("vlBarFill").style.width = (V.i / V.deck.length * 100) + "%";
+  $("vlPrev").disabled = V.i === 0;
+  stopAll();
+  if(front === "lat" && $("vlAuto").checked) vSay(w);
+  $("vlShow").focus();
+}
+function vReveal(){
+  if(V.shown) return; V.shown = true;
+  $("vlAwrap").hidden = false; $("vlShow").hidden = true; $("vlRate").hidden = false;
+  const w = V.deck[V.i];
+  if(V.cardDir === "dl" && $("vlAuto").checked) vSay(w);
+  $("vlYes").focus();
+}
+function vRate(ok){
+  const w = V.deck[V.i]; V.res[w.id] = ok;
+  if(vKnown(w.id) !== ok) vSetKnown(w.id, ok);
+  V.i++; vShow();
+}
+function vFinish(){
+  stopAll();
+  const ids = Object.keys(V.res), yes = ids.filter(id=>V.res[id]).length, no = ids.length - yes;
+  $("vlBarFill").style.width = "100%"; $("vlProg").textContent = `${V.deck.length} / ${V.deck.length}`;
+  $("vlSum").textContent = ids.length ? `${yes} von ${ids.length} gewusst, ${no} noch einmal üben.` : "Du hast alle Karten übersprungen.";
+  $("vlRepeat").hidden = !no; vPanel("vlEnd");
+}
+$("vLearnBtn").onclick = ()=> openVLearn();
+$("vlSel").onchange = ()=>{ vResetConfirm = false; vSetupInfo(); };
+$("vlOnlyOpen").onchange = vSetupInfo;
+$("vlReset").onclick = ()=>{
+  if(!vResetConfirm){ vResetConfirm = true; vSetupInfo(); return; }
+  vResetConfirm = false;
+  const sel = $("vlSel").value;
+  words.forEach(w=>{ const c = w.cat||NOCAT; if(sel==="alle" || (sel.startsWith("g:") ? parents[c]===sel.slice(2) : c===sel.slice(2))) delete state.vknown[w.id]; });
+  savePrefs(); vSetupInfo(); flash("Fortschritt zurückgesetzt.");
+};
+$("vlStart").onclick = ()=> vStart(vSelection());
+$("vlShow").onclick = vReveal;
+$("vlYes").onclick = ()=>vRate(true); $("vlNo").onclick = ()=>vRate(false);
+$("vlSkip").onclick = ()=>{ V.i++; vShow(); };
+$("vlPrev").onclick = ()=>{ if(V.i>0){ V.i--; vShow(); } };
+$("vlClose").onclick = closeVLearn; $("vlDone").onclick = closeVLearn;
+$("vlRepeat").onclick = ()=> vStart(V.deck.filter(w=>V.res[w.id]===false));
+$("vlAgain").onclick = ()=> vStart(V.src);
+$("vlCard").onclick = e=>{ if(!e.target.closest("button")) vReveal(); };
+document.addEventListener("keydown", e=>{
+  if($("vlearn").hidden) return;
+  if(e.key === "Escape"){ closeVLearn(); return; }
+  if($("vlRun").hidden || e.target.matches("input,select,textarea")) return;
+  if((e.key === " " || e.key === "Enter") && !V.shown){ e.preventDefault(); vReveal(); }
+  else if(V.shown && (e.key === "1" || e.key === "ArrowLeft")){ e.preventDefault(); vRate(false); }
+  else if(V.shown && (e.key === "2" || e.key === "ArrowRight")){ e.preventDefault(); vRate(true); }
+  else if(e.key === "p" || e.key === "P"){ e.preventDefault(); vSay(V.deck[V.i]); }
+});
 </script>
 </body>
 </html>
