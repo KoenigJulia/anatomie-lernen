@@ -1302,23 +1302,23 @@ function editRow(w){
 /* ---------- Sprachausgabe ---------- */
 const synth = window.speechSynthesis;
 let voices = [], allVoices = [];
-const LATIN_VOICE = {name:"eSpeak Latein", lang:"la", localService:true, espeak:true};
 const isDe = v=>/^de(-|_|$)/i.test(v.lang), isIt = v=>/^it(-|_|$)/i.test(v.lang);
 function loadVoices(){
-  allVoices = synth ? synth.getVoices() : [];
+  if(!synth) return;
+  allVoices = synth.getVoices();
   // lokale (auf dem Gerät installierte) Stimmen zuerst: sie fallen nicht still auf Englisch zurück
   const rank = v=>(isDe(v)?0:2) + (v.localService?0:1);
-  voices = allVoices.filter(v=>isDe(v)||isIt(v)).sort((a,b)=>rank(a)-rank(b)).concat([LATIN_VOICE]);
+  voices = allVoices.filter(v=>isDe(v)||isIt(v)).sort((a,b)=>rank(a)-rank(b));
   const sel=$("voice"), cur=preferredVoice();
   const label = v=>`${esc(v.name.replace(/^(Microsoft|Google|Apple) /,""))} (${esc(v.lang)}${v.localService?"":", online"})`;
   const de = voices.filter(isDe), it = voices.filter(isIt);
   sel.innerHTML='<option value="">automatisch</option>'
     + (de.length ? '<optgroup label="Deutsch">'+de.map(v=>`<option value="${esc(v.name)}">${label(v)}</option>`).join("")+'</optgroup>' : "")
-    + (it.length ? '<optgroup label="Italienisch (Ersatz)">'+it.map(v=>`<option value="${esc(v.name)}">${label(v)}</option>`).join("")+'</optgroup>' : "")
-    + '<optgroup label="Latein (auf allen Geräten)"><option value="eSpeak Latein">eSpeak Latein (klassisch, Roboterstimme)</option></optgroup>';
+    + (it.length ? '<optgroup label="Italienisch (Ersatz)">'+it.map(v=>`<option value="${esc(v.name)}">${label(v)}</option>`).join("")+'</optgroup>' : "");
   sel.value = cur ? cur.name : "";
   voiceInfo();
 }
+state.voices = state.voices.filter(n=>n!=="eSpeak Latein");
 const voiceBase = n=> String(n||"").replace(/\s*\(.*?\)\s*/g," ").replace(/\b(enhanced|premium|erweitert|compact|kompakt)\b/gi,"").trim().toLowerCase();
 function preferredVoice(){
   for(const name of state.voices){
@@ -1333,36 +1333,9 @@ function pickVoice(){
   return de.find(v=>/de-AT/i.test(v.lang) && v.localService) || de.find(v=>v.localService) || de[0] || voices.find(isIt) || null;
 }
 function voiceLang(v){ return v && isIt(v) ? "it" : "de"; }
-function germanVoice(){ const de = voices.filter(isDe); return de.find(v=>/de-AT/i.test(v.lang) && v.localService) || de.find(v=>v.localService) || de[0] || null; }
-/* eSpeak-Latein: wird erst beim ersten Gebrauch geladen (Datei mespeak-latein.js neben index.html) */
-let laCtx = null, laSrc = null, laAudio = null, laLoading = null;
-function unlockLatinAudio(){
-  try{ if(!laCtx){ const AC = window.AudioContext || window.webkitAudioContext; if(AC) laCtx = new AC(); } if(laCtx && laCtx.state === "suspended") laCtx.resume(); }catch(e){}
-}
-function loadLatin(){
-  if(window.meSpeakLatin) return Promise.resolve();
-  if(!laLoading) laLoading = loadScript("mespeak-latein.js").catch(()=>{ laLoading = null; throw new Error("Die Latein-Stimme konnte nicht geladen werden. Liegt die Datei „mespeak-latein.js“ im selben Ordner wie die index.html?"); });
-  return laLoading;
-}
-function stopLatin(){ if(laSrc){ try{ laSrc.onended = null; laSrc.stop(); }catch(e){} laSrc = null; } if(laAudio){ try{ laAudio.pause(); }catch(e){} laAudio = null; } }
-async function speakLatin(text, rate, isCurrent){
-  await loadLatin(); if(!isCurrent()) return;
-  const arr = meSpeakLatin.speak(text, {rawdata:"array", voice:"la", speed:Math.max(60, Math.round(170*rate)), pitch:45, wordgap:1});
-  if(!arr || !arr.length) throw new Error("Die Latein-Stimme konnte dieses Wort nicht erzeugen.");
-  const ab = new Uint8Array(arr).buffer;
-  if(laCtx){
-    const buf = await new Promise((res, rej)=>laCtx.decodeAudioData(ab, res, rej));
-    if(!isCurrent()) return;
-    await new Promise(res=>{ const s = laCtx.createBufferSource(); s.buffer = buf; s.connect(laCtx.destination); s.onended = ()=>{ if(laSrc===s) laSrc = null; res(); }; laSrc = s; s.start(); });
-  } else {
-    const url = URL.createObjectURL(new Blob([ab], {type:"audio/wav"}));
-    await new Promise(res=>{ const a = new Audio(url); laAudio = a; a.onended = a.onerror = ()=>{ URL.revokeObjectURL(url); if(laAudio===a) laAudio = null; res(); }; a.play().catch(()=>res()); });
-  }
-}
 function voiceInfo(){
   const w = $("voiceWarn"); if(!w) return;
   const v = pickVoice();
-  if(v && v.espeak){ w.hidden = true; return; }
   if(!allVoices.length){ w.hidden = true; return; }
   if(v && isDe(v)){
     const missing = state.voices.length && !preferredVoice();
@@ -1377,15 +1350,13 @@ function voiceInfo(){
     ? "Auf diesem Gerät ist keine deutsche Stimme installiert. Ersatzweise liest eine italienische Stimme vor, die Latein gut ausspricht. Für die beste Aussprache: deutsche Sprachausgabe installieren (siehe Hinweis unten auf der Seite)."
     : "Auf diesem Gerät ist keine deutsche Stimme installiert, darum klingt die Aussprache englisch. Installiere die deutsche Sprachausgabe (siehe Hinweis unten auf der Seite) und lade die Seite danach neu.";
 }
-function utter(text, rate, v){ const u=new SpeechSynthesisUtterance(text); v = v || pickVoice(); if(v && v.espeak) v = germanVoice(); if(v) u.voice=v; u.lang=v?v.lang:"de-DE"; u.rate=rate; return u; }
+function utter(text, rate, v){ const u=new SpeechSynthesisUtterance(text); v = v || pickVoice(); if(v) u.voice=v; u.lang=v?v.lang:"de-DE"; u.rate=rate; return u; }
 let queueId=0;
 function clearPlaying(){ document.querySelectorAll(".item.playing").forEach(e=>e.classList.remove("playing")); }
-function stopAll(){ queueId++; if(synth) synth.cancel(); stopLatin(); clearPlaying(); $("stop").hidden=true; }
+function stopAll(){ queueId++; if(synth) synth.cancel(); clearPlaying(); $("stop").hidden=true; }
 function playQueue(entries){
-  const pv0 = pickVoice(), latin = !!(pv0 && pv0.espeak);
-  if(!synth && !latin){ $("noTTS").hidden=false; return; }
+  if(!synth){ $("noTTS").hidden=false; return; }
   if(!entries.length) return;
-  if(latin) unlockLatinAudio();
   stopAll(); const id=queueId; let i=0; const rate=parseFloat(state.rate);
   if(entries.length>1) $("stop").hidden=false;
   const next=()=>{
@@ -1393,17 +1364,10 @@ function playQueue(entries){
     if(i>=entries.length){ $("stop").hidden=true; return; }
     const e=entries[i++];
     if(e.el){ e.el.classList.add("playing"); if(entries.length>1 && e.el.offsetParent) e.el.scrollIntoView({block:"center",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"}); }
-    const vv=pickVoice();
-    const after=()=>{ if(id!==queueId) return;
-      if(state.sayDe && e.d && synth){ const ud=utter(e.d.replace(/[„“]/g,""),Math.min(1,rate+0.1),germanVoice()); ud.onend=()=>setTimeout(next,450); ud.onerror=()=>setTimeout(next,200); synth.speak(ud); }
+    const vv=pickVoice(); const u=utter(e.say || customSay(e.l) || respell(e.l,state.mode,voiceLang(vv)),rate,vv);
+    u.onend=()=>{ if(id!==queueId) return;
+      if(state.sayDe && e.d){ const ud=utter(e.d.replace(/[„“]/g,""),Math.min(1,rate+0.1)); ud.onend=()=>setTimeout(next,450); ud.onerror=()=>setTimeout(next,200); synth.speak(ud); }
       else setTimeout(next, entries.length>1?700:0); };
-    if(vv && vv.espeak){
-      if(!window.meSpeakLatin) $("stop").hidden=false;
-      speakLatin(speakable(e.l), rate, ()=>id===queueId).then(after).catch(err=>{ flash(err.message, true); stopAll(); });
-      return;
-    }
-    const u=utter(e.say || customSay(e.l) || respell(e.l,state.mode,voiceLang(vv)),rate,vv);
-    u.onend=after;
     u.onerror=()=>setTimeout(next,200);
     synth.speak(u);
   };
@@ -1411,7 +1375,7 @@ function playQueue(entries){
 }
 
 /* ---------- Bedienung ---------- */
-loadVoices(); if(!synth) $("noTTS").hidden=false; else synth.onvoiceschanged=loadVoices;
+if(!synth) $("noTTS").hidden=false; else { loadVoices(); synth.onvoiceschanged=loadVoices; }
 $("mode").value=state.mode; $("rate").value=state.rate; $("sayDe").checked=state.sayDe;
 $("q").addEventListener("input",e=>{ state.q=e.target.value; render(); });
 $("mode").onchange=e=>{ state.mode=e.target.value; local.set("mode",state.mode); render(); $("inLat").dispatchEvent(new Event("input")); savePrefs(); };
@@ -1428,7 +1392,7 @@ $("voice").onchange=e=>{
 let prefsOk = true, prefsTimer = null;
 function applyPrefs(d){
   if(!d) return;
-  if(Array.isArray(d.voices)){ state.voices = d.voices; local.set("voices", d.voices); }
+  if(Array.isArray(d.voices)){ state.voices = d.voices.filter(n=>n!=="eSpeak Latein"); local.set("voices", state.voices); if(state.voices.length !== d.voices.length) savePrefs(); }
   if(d.mode === "med" || d.mode === "klass"){ state.mode = d.mode; local.set("mode", d.mode); }
   if(d.rate){ state.rate = String(d.rate); local.set("rate", state.rate); }
   if(typeof d.sayDe === "boolean"){ state.sayDe = d.sayDe; local.set("sayDe", d.sayDe); }
