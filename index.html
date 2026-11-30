@@ -1055,9 +1055,10 @@ catPicker.onchange = async e=>{
 };
 async function saveCatImg(name, f){
   flash("Lade Bild hoch …");
-  try{ await setCatImg(name, f); flash(f ? `Bild für „${name.replace(/^ueber:/,"")}“ gespeichert.` : `Bild von „${name.replace(/^ueber:/,"")}“ entfernt.`); }
+  const shown = name.replace(/^(ueber|thema):/,"");
+  try{ await setCatImg(name, f); flash(f ? `Bild für „${shown}“ gespeichert.` : `Bild von „${shown}“ entfernt.`); }
   catch(err){ flash(writeError(err), true); }
-  render();
+  render(); if(typeof renderT === "function") renderT();
 }
 let catDelConfirm = null;
 function openLightbox(w){ openImage(imgUrls[w.img], w.lat, w.de); }
@@ -2213,6 +2214,27 @@ function renderT(){
     sec.querySelector("h2").textContent = c;
     sec.querySelector(".cat-toggle").onclick = ()=>{ if(searching) return; setColl("t", [c], !coll); renderT(); };
     sec.querySelector("[data-add]").onclick = ()=>{ $("tCat").value = c === TNOCAT ? "" : c; openTopicEditor(null); $("tCat").value = c === TNOCAT ? "" : c; };
+    if(c !== TNOCAT){
+      const key = "thema:" + c, ci = catImgs[key], head = sec.querySelector(".cat-head");
+      const tools = document.createElement("span"); tools.className = "cat-img-tools";
+      if(ci){
+        const th = document.createElement("button"); th.type="button"; th.className="cat-thumb"; th.setAttribute("aria-label","Bild zu " + c + " vergrößern");
+        const im = document.createElement("img"); im.alt=""; im.src = imgUrls[ci] || ""; th.appendChild(im);
+        th.onclick = ()=> openImage(imgUrls[ci], c, "");
+        head.insertBefore(th, head.firstChild);
+        const ch = document.createElement("button"); ch.type="button"; ch.className="linkbtn"; ch.textContent="Bild ändern"; ch.onclick=()=>pickCatImg(key);
+        const del = document.createElement("button"); del.type="button"; del.className="linkbtn" + (catDelConfirm===key ? " danger" : ""); del.textContent = catDelConfirm===key ? "Wirklich entfernen?" : "Bild entfernen";
+        del.onclick=()=>{ if(catDelConfirm===key){ catDelConfirm=null; saveCatImg(key, null); } else { catDelConfirm=key; renderT(); } };
+        tools.append(ch, del);
+      } else {
+        const add = document.createElement("button"); add.type="button"; add.className="linkbtn"; add.textContent="+ Bild zur Kategorie"; add.onclick=()=>pickCatImg(key);
+        tools.append(add);
+      }
+      head.querySelector(".n").after(tools);
+      head.addEventListener("dragover", e=>{ if([...(e.dataTransfer?.types||[])].includes("Files")){ e.preventDefault(); head.classList.add("dragging"); } });
+      head.addEventListener("dragleave", ()=>head.classList.remove("dragging"));
+      head.addEventListener("drop", e=>{ head.classList.remove("dragging"); const f = imageFromEvent(e); if(f){ e.preventDefault(); if(!catImgOk){ flash(CATIMG_HINT,true); return; } saveCatImg(key, f); } });
+    }
     const box = sec.querySelector(".stones"); box.hidden = coll;
     items.forEach(t=>{
       const open = tState.open.has(t.id), confirming = tState.confirmDel === t.id;
