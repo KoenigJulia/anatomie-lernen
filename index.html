@@ -665,14 +665,17 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
 <div class="modal" id="aiDlg" hidden role="dialog" aria-modal="true" aria-labelledby="aiDlgTitle">
   <div class="modal-card">
     <h2 id="aiDlgTitle">KI-Einstellungen</h2>
-    <p class="hint">Für „Aus PDF erstellen“ nutzt die Seite die KI <b>Google Gemini</b>. Dafür brauchst du einen kostenlosen Schlüssel:</p>
+    <p class="hint">Für „Aus PDF erstellen“ nutzt die Seite <b>Claude</b> von Anthropic. Dafür brauchst du einen eigenen API-Schlüssel:</p>
     <ol class="ai-steps">
-      <li>Öffne <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> und melde dich mit deinem Google-Konto an.</li>
-      <li>Klick auf <b>„API-Schlüssel erstellen“</b> („Create API key“) und kopiere den Schlüssel (beginnt meist mit „AIza…“).</li>
-      <li>Füge ihn hier ein und klick auf <b>Speichern</b>.</li>
+      <li>Öffne <a href="https://platform.claude.com" target="_blank" rel="noopener">platform.claude.com</a> und lege ein Konto an bzw. melde dich an.</li>
+      <li>Unter <b>Billing</b> etwas Guthaben aufladen (neue Konten bekommen ein kleines Startguthaben zum Testen).</li>
+      <li>Unter <b>API Keys</b> auf <b>„Create Key“</b> klicken und den Schlüssel kopieren (beginnt mit „sk-ant-…“).</li>
+      <li>Empfohlen: unter <b>Limits</b> ein monatliches Ausgabenlimit festlegen, z. B. 5 $.</li>
     </ol>
-    <div class="field"><label for="aiKeyIn">Gemini-API-Schlüssel</label><input id="aiKeyIn" type="password" autocomplete="off" placeholder="AIza…"></div>
-    <p class="hint">Der Schlüssel wird geschützt in deinem Konto gespeichert und funktioniert so auf allen deinen Geräten. Er steht nicht im öffentlichen Code. Hinweis: In der Gratis-Stufe darf Google die gesendeten Inhalte zur Verbesserung seiner Dienste verwenden. Lade also keine vertraulichen Dokumente hoch.</p>
+    <div class="field"><label for="aiKeyIn">Claude-API-Schlüssel</label><input id="aiKeyIn" type="password" autocomplete="off" placeholder="sk-ant-…"></div>
+    <div class="field"><label for="aiModelSel">Modell</label>
+      <select id="aiModelSel"><option value="sonnet">Claude Sonnet 5.5 – genauer (ca. 20–35 Cent pro 25-Seiten-PDF)</option><option value="haiku">Claude Haiku 5.5 – günstiger (ca. 5 Cent pro 25-Seiten-PDF)</option></select></div>
+    <p class="hint">Der Schlüssel wird geschützt in deinem Konto gespeichert, gilt auf allen deinen Geräten und steht nicht im öffentlichen Code. Weil er mit Kosten verbunden ist: gib ihn nicht weiter und setz am besten ein Ausgabenlimit.</p>
     <div class="row-end"><span class="msg" id="aiKeyMsg" role="status"></span><button type="button" class="btn" id="aiCancel">Abbrechen</button><button type="button" class="btn primary" id="aiSave">Speichern</button></div>
   </div>
 </div>
@@ -773,7 +776,7 @@ const local = {
   get(k,d){ try{ const v = localStorage.getItem("meinlat_"+k); return v===null? d : JSON.parse(v);}catch(e){ return d; } },
   set(k,v){ try{ localStorage.setItem("meinlat_"+k, JSON.stringify(v)); }catch(e){} }
 };
-const state = { q:"", cat:"alle", hide:false, mode:local.get("mode","med"), rate:local.get("rate","0.85"), sayDe:local.get("sayDe",false), say:local.get("say",{}) || {}, coll:(()=>{ const c=local.get("coll",null); return c && Array.isArray(c.vok) && Array.isArray(c.q) ? c : {vok:[],q:[]}; })(), voices:(()=>{ const v=local.get("voices",null); if(Array.isArray(v)) return v; const o=local.get("voice",""); return o?[o]:[]; })(), editing:null, confirmDel:null, parentEdit:null, geminiKey:"" };
+const state = { q:"", cat:"alle", hide:false, mode:local.get("mode","med"), rate:local.get("rate","0.85"), sayDe:local.get("sayDe",false), say:local.get("say",{}) || {}, coll:(()=>{ const c=local.get("coll",null); return c && Array.isArray(c.vok) && Array.isArray(c.q) ? c : {vok:[],q:[]}; })(), voices:(()=>{ const v=local.get("voices",null); if(Array.isArray(v)) return v; const o=local.get("voice",""); return o?[o]:[]; })(), editing:null, confirmDel:null, parentEdit:null, claudeKey:"", claudeModel:"sonnet" };
 const $ = id => document.getElementById(id);
 const NOCAT = "Ohne Kapitel";
 let words = [];          // {id, lat, de, cat, created}
@@ -1397,7 +1400,8 @@ function applyPrefs(d){
   if(d.rate){ state.rate = String(d.rate); local.set("rate", state.rate); }
   if(typeof d.sayDe === "boolean"){ state.sayDe = d.sayDe; local.set("sayDe", d.sayDe); }
   if(d.say && typeof d.say === "object"){ state.say = d.say; local.set("say", d.say); }
-  if(typeof d.geminiKey === "string") state.geminiKey = d.geminiKey;
+  if(typeof d.claudeKey === "string") state.claudeKey = d.claudeKey;
+  if(d.claudeModel === "sonnet" || d.claudeModel === "haiku") state.claudeModel = d.claudeModel;
   if(d.coll && Array.isArray(d.coll.vok) && Array.isArray(d.coll.q)){ state.coll = d.coll; local.set("coll", d.coll); if(typeof renderQ === "function") renderQ(); }
   $("mode").value = state.mode; $("rate").value = state.rate; $("sayDe").checked = state.sayDe;
   loadVoices(); render();
@@ -1413,7 +1417,7 @@ function savePrefs(){
   if(!session || !prefsOk) return;
   clearTimeout(prefsTimer);
   prefsTimer = setTimeout(async ()=>{
-    const d = {voices:state.voices, mode:state.mode, rate:state.rate, sayDe:state.sayDe, say:state.say, coll:state.coll, geminiKey:state.geminiKey||""};
+    const d = {voices:state.voices, mode:state.mode, rate:state.rate, sayDe:state.sayDe, say:state.say, coll:state.coll, claudeKey:state.claudeKey||"", claudeModel:state.claudeModel||"sonnet"};
     const {error} = await sb.from("prefs").upsert({user_id:session.user.id, data:d, updated_at:new Date().toISOString()}, {onConflict:"user_id"});
     if(error){ prefsOk = !/prefs|relation|schema cache/i.test(error.message||""); if(prefsOk) flash("Einstellungen konnten nicht im Konto gespeichert werden.", true); }
   }, 600);
@@ -2254,96 +2258,66 @@ document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState=
 route();
 </script>
 <script>
-/* ================= KI: Themenkarten aus PDF (Google Gemini) ================= */
-const GEM_BASE = "https://generativelanguage.googleapis.com/v1beta";
-let gemModels = null;
-function aiKey(){ return (state.geminiKey || "").trim(); }
-
-async function gemFetch(path, body){
-  const url = `${GEM_BASE}/${path}${path.includes("?")?"&":"?"}key=${encodeURIComponent(aiKey())}`;
+/* ================= KI: Themenkarten aus PDF (Claude von Anthropic) ================= */
+const CLAUDE_URL = "https://api.anthropic.com/v1/messages";
+const CLAUDE_MODELS = {sonnet:"claude-sonnet-5-5", haiku:"claude-haiku-5-5"};
+function aiKey(){ return (state.claudeKey || "").trim(); }
+function aiModel(){ return CLAUDE_MODELS[state.claudeModel] || CLAUDE_MODELS.sonnet; }
+async function claudeCall(body){
   let res;
-  try{ res = await fetch(url, body ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)} : {}); }
-  catch(e){ throw new Error("Die KI ist nicht erreichbar. Prüfe deine Internetverbindung (oder ob ein Werbeblocker die Verbindung zu Google sperrt)."); }
+  try{
+    res = await fetch(CLAUDE_URL, {method:"POST", headers:{
+      "content-type":"application/json", "x-api-key": aiKey(), "anthropic-version":"2023-06-01",
+      "anthropic-dangerous-direct-browser-access":"true"
+    }, body: JSON.stringify(body)});
+  }catch(e){ throw new Error("Claude ist nicht erreichbar. Prüfe deine Internetverbindung (oder ob ein Werbeblocker die Verbindung sperrt)."); }
   let data = null; try{ data = await res.json(); }catch(e){}
-  if(!res.ok){
-    const msg = (data && data.error && data.error.message) || ("Fehler " + res.status);
-    const e = new Error(msg); e.status = res.status; throw e;
-  }
+  if(!res.ok){ const e = new Error((data && data.error && data.error.message) || ("Fehler " + res.status)); e.status = res.status; e.type = data && data.error && data.error.type; throw e; }
   return data;
 }
 function aiErrorText(e){
   const m = (e && e.message) || "";
-  if(e && (e.status === 400 && /api key|API_KEY/i.test(m) || e.status === 403 && /key/i.test(m))) return "Der KI-Schlüssel ist ungültig. Prüfe ihn im Profil-Menü unter „KI-Einstellungen“.";
-  if(e && e.status === 429) return "Das Gratis-Kontingent der KI ist gerade aufgebraucht (zu viele Anfragen). Warte eine Minute oder versuche es morgen wieder.";
-  if(e && e.status === 403) return "Google erlaubt mit diesem Schlüssel keinen Zugriff: " + m;
-  if(/location|region|country/i.test(m)) return "Google bietet die Gratis-Stufe für dein Konto in deiner Region nicht an: " + m;
-  return m || "Unbekannter Fehler bei der KI.";
-}
-async function gemPickModels(){
-  if(gemModels) return gemModels;
-  const data = await gemFetch("models?pageSize=200");
-  const ok = (data.models || []).filter(m=>(m.supportedGenerationMethods||[]).includes("generateContent")).map(m=>m.name.replace(/^models\//,""));
-  const bad = /image|tts|audio|live|embed|vision|thinking-exp|learnlm|gemma|aqa|robotics|computer/i;
-  const ver = n=>{ const v = n.match(/gemini-(\d+(?:\.\d+)?)/); return v ? parseFloat(v[1]) : 0; };
-  const stable = ok.filter(n=>/^gemini-[\d.]+-flash$/.test(n)).sort((a,b)=>ver(b)-ver(a));
-  const latest = ok.filter(n=>/^gemini-flash-latest$/.test(n));
-  const others = ok.filter(n=>/flash/.test(n) && !bad.test(n) && !stable.includes(n) && !latest.includes(n)).sort((a,b)=>ver(b)-ver(a));
-  gemModels = [...stable, ...latest, ...others];
-  if(!gemModels.length) throw new Error("Für diesen Schlüssel ist kein passendes KI-Modell verfügbar.");
-  return gemModels;
+  if(e && e.status === 401) return "Der Claude-Schlüssel ist ungültig. Prüfe ihn im Profil-Menü unter „KI-Einstellungen“.";
+  if(/credit balance|billing|purchase credits/i.test(m)) return "Dein Guthaben bei Anthropic ist aufgebraucht. Lade in der Claude Console unter „Billing“ Guthaben auf.";
+  if(e && e.status === 429) return "Zu viele Anfragen in kurzer Zeit. Warte eine Minute und versuche es nochmal.";
+  if(e && (e.status === 529 || e.status === 503)) return "Claude ist gerade überlastet. Versuche es in ein paar Minuten nochmal.";
+  if(e && e.status === 413 || /too large|maximum|too long|exceeds/i.test(m)) return "Das PDF ist zu groß für eine Anfrage. Teile es auf oder nimm weniger Seiten.";
+  if(e && e.status === 404 && /model/i.test(m)) return "Das gewählte Claude-Modell ist nicht verfügbar: " + m;
+  return m || "Unbekannter Fehler bei Claude.";
 }
 function fileToB64(file){
   return new Promise((res, rej)=>{ const r = new FileReader(); r.onload = ()=>res(String(r.result).split(",")[1]); r.onerror = ()=>rej(new Error("Die Datei konnte nicht gelesen werden.")); r.readAsDataURL(file); });
 }
-async function pdfToText(file){
-  await loadScript(PDFJS_URL); pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
-  const doc = await pdfjsLib.getDocument({data: await file.arrayBuffer()}).promise;
-  let t = "";
-  for(let p=1; p<=doc.numPages; p++){ const tc = await (await doc.getPage(p)).getTextContent(); tc.items.forEach(it=>{ t += it.str; if(it.hasEOL) t += "\n"; }); t += "\n\n"; }
-  return t;
-}
 async function aiCardsFromPdf(file, count, hint, onStep){
-  const models = await gemPickModels();
+  if(file.size > 30*1024*1024) throw new Error("Das PDF ist größer als 30 MB. Teile es bitte auf.");
   const many = count === "auto" ? "so viele Karten, wie inhaltlich sinnvoll sind (höchstens 30)" : `etwa ${count} Karten`;
   const prompt = `Erstelle aus dem angehängten Dokument Lernkarten (Themenkarten) zum Lernen und Wiederholen.
 Erstelle ${many}. Jede Karte behandelt ein klar abgegrenztes Thema aus dem Dokument.
 - "title": kurzer, prägnanter Titel (höchstens 8 Wörter).
 - "body_html": die wichtigsten Inhalte zu diesem Thema als HTML. Verwende ausschließlich diese Tags: p, strong, em, u, ul, ol, li, br, table, tr, th, td.
   Nutze Aufzählungen für Merkmale und Schritte, und Tabellen dort, wo etwas verglichen oder übersichtlich gegenübergestellt wird (erste Zeile = Kopfzeile). Fachbegriffe fett.
-- Nur Inhalte aus dem Dokument verwenden, nichts erfinden. Fachlich korrekt bleiben. Sprache: Deutsch.${hint ? "\nZusätzlicher Wunsch der Nutzerin: " + hint : ""}`;
-  let parts;
-  if(file.size <= 15*1024*1024){ parts = [{inline_data:{mime_type:"application/pdf", data: await fileToB64(file)}}, {text:prompt}]; }
-  else {
-    onStep && onStep("Das PDF ist sehr groß, ich lese zuerst den Text aus …");
-    const txt = (await pdfToText(file)).slice(0, 400000);
-    parts = [{text: prompt + "\n\nDOKUMENT:\n" + txt}];
-  }
+- Nur Inhalte aus dem Dokument verwenden, nichts erfinden. Fachlich korrekt bleiben. Sprache: Deutsch.${hint ? "\nZusätzlicher Wunsch der Nutzerin: " + hint : ""}
+Gib die Karten ausschließlich über das Werkzeug „lernkarten_speichern“ zurück.`;
+  onStep && onStep("Lese das PDF …");
+  const data64 = await fileToB64(file);
   const body = {
-    contents:[{role:"user", parts}],
-    generationConfig:{
-      temperature:0.4, maxOutputTokens:32768, responseMimeType:"application/json",
-      responseSchema:{type:"ARRAY", items:{type:"OBJECT", properties:{title:{type:"STRING"}, body_html:{type:"STRING"}}, required:["title","body_html"]}}
-    }
+    model: aiModel(), max_tokens: 16000,
+    tools:[{name:"lernkarten_speichern", description:"Speichert die erstellten Lernkarten.",
+      input_schema:{type:"object", properties:{cards:{type:"array", items:{type:"object", properties:{title:{type:"string"}, body_html:{type:"string"}}, required:["title","body_html"]}}}, required:["cards"]}}],
+    tool_choice:{type:"tool", name:"lernkarten_speichern"},
+    messages:[{role:"user", content:[
+      {type:"document", source:{type:"base64", media_type:"application/pdf", data:data64}},
+      {type:"text", text:prompt}
+    ]}]
   };
-  let lastErr = null;
-  for(const m of models.slice(0, 4)){
-    try{
-      onStep && onStep(`Die KI liest das PDF und erstellt Karten … (Modell: ${m}, das kann bis zu einer Minute dauern)`);
-      const data = await gemFetch(`models/${m}:generateContent`, body);
-      const cand = (data.candidates || [])[0];
-      if(!cand) throw new Error(data.promptFeedback && data.promptFeedback.blockReason ? "Die KI hat das Dokument abgelehnt (" + data.promptFeedback.blockReason + ")." : "Die KI hat keine Antwort geliefert.");
-      const text = (cand.content && cand.content.parts || []).map(p=>p.text||"").join("");
-      let arr;
-      try{ arr = JSON.parse(text); }
-      catch(e){ throw new Error(cand.finishReason === "MAX_TOKENS" ? "Die Antwort war zu lang. Wähle weniger Karten oder ein kürzeres PDF." : "Die Antwort der KI war nicht lesbar. Bitte nochmal versuchen."); }
-      return (Array.isArray(arr) ? arr : []).filter(c=>c && c.title).map(c=>({title:String(c.title).trim(), html: toQuillHtml(String(c.body_html||""))}));
-    }catch(e){
-      lastErr = e;
-      if(e.status === 404 || e.status === 400 && /model/i.test(e.message||"")) continue;
-      throw e;
-    }
+  onStep && onStep(`Claude liest das PDF und erstellt Karten … (${state.claudeModel === "haiku" ? "Haiku" : "Sonnet"}, das kann 1–2 Minuten dauern)`);
+  const res = await claudeCall(body);
+  const tu = (res.content || []).find(c=>c.type === "tool_use");
+  if(!tu || !tu.input || !Array.isArray(tu.input.cards)){
+    throw new Error(res.stop_reason === "max_tokens" ? "Die Antwort war zu lang. Wähle weniger Karten oder ein kürzeres PDF." : "Claude hat keine Karten geliefert. Bitte nochmal versuchen.");
   }
-  throw lastErr || new Error("Kein KI-Modell hat geantwortet.");
+  if(res.usage) console.info("Claude-Verbrauch:", res.usage);
+  return tu.input.cards.filter(c=>c && c.title).map(c=>({title:String(c.title).trim(), html: toQuillHtml(String(c.body_html||""))}));
 }
 function toQuillHtml(html){
   const d = document.createElement("div");
@@ -2392,24 +2366,28 @@ function toQuillHtml(html){
 /* ---- Dialog: KI-Einstellungen ---- */
 function openAiSettings(){
   toggleMenu($("profBtn"), $("profMenu"), false);
-  $("aiKeyIn").value = aiKey(); $("aiKeyMsg").textContent = ""; $("aiDlg").hidden = false; setTimeout(()=>$("aiKeyIn").focus(), 30);
+  $("aiKeyIn").value = aiKey(); $("aiModelSel").value = state.claudeModel || "sonnet";
+  $("aiKeyMsg").textContent = ""; $("aiDlg").hidden = false; setTimeout(()=>$("aiKeyIn").focus(), 30);
 }
 $("pmAi").onclick = openAiSettings;
 $("aiCancel").onclick = ()=>{ $("aiDlg").hidden = true; };
 $("aiSave").onclick = async ()=>{
-  const k = $("aiKeyIn").value.trim();
-  state.geminiKey = k; gemModels = null;
-  if(!k){ savePrefs(); $("aiDlg").hidden = true; flash("KI-Schlüssel entfernt."); return; }
+  const k = $("aiKeyIn").value.trim(), m = $("aiModelSel").value;
+  const prevK = state.claudeKey, prevM = state.claudeModel;
+  state.claudeKey = k; state.claudeModel = m;
+  if(!k){ savePrefs(); $("aiDlg").hidden = true; flash("Claude-Schlüssel entfernt."); return; }
   $("aiKeyMsg").className = "msg"; $("aiKeyMsg").textContent = "Prüfe den Schlüssel …"; $("aiSave").disabled = true;
-  try{ const ms = await gemPickModels(); savePrefs(); $("aiDlg").hidden = true; flash(`KI-Schlüssel gespeichert (Modell: ${ms[0]}).`); }
-  catch(e){ state.geminiKey = ""; $("aiKeyMsg").className = "msg err"; $("aiKeyMsg").textContent = aiErrorText(e); }
+  try{
+    await claudeCall({model: aiModel(), max_tokens: 5, messages:[{role:"user", content:"Antworte nur mit: ok"}]});
+    savePrefs(); $("aiDlg").hidden = true; flash("Claude-Schlüssel gespeichert.");
+  }catch(e){ state.claudeKey = prevK; state.claudeModel = prevM; $("aiKeyMsg").className = "msg err"; $("aiKeyMsg").textContent = aiErrorText(e); }
   finally{ $("aiSave").disabled = false; }
 };
 
 /* ---- Dialog: Karten aus PDF ---- */
 let aiFile = null, aiCards = [];
 $("tAi").onclick = ()=>{
-  if(!aiKey()){ openAiSettings(); $("aiKeyMsg").className = "msg"; $("aiKeyMsg").textContent = "Trag zuerst deinen kostenlosen KI-Schlüssel ein, dann kann es losgehen."; return; }
+  if(!aiKey()){ openAiSettings(); $("aiKeyMsg").className = "msg"; $("aiKeyMsg").textContent = "Trag zuerst deinen Claude-Schlüssel ein, dann kann es losgehen."; return; }
   $("tAiFile").click();
 };
 $("tAiFile").onchange = e=>{
