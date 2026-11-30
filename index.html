@@ -305,6 +305,23 @@ body{margin:0}
 .tbl-bar button:hover{border-color:var(--accent)}
 .tbl-bar button.danger{color:var(--mark)}
 @media print{ #printArea .ql-editor td{border:1px solid #999} }
+/* KI */
+.ai-steps{margin:0;padding-left:20px;font-size:14px;display:flex;flex-direction:column;gap:4px}
+.ai-steps a{color:var(--accent)}
+.modal-card .field input,.modal-card .field select,.modal-card .field textarea{font:inherit;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);width:100%}
+.modal-card .field textarea{resize:vertical}
+.ai-setup{display:flex;flex-direction:column;gap:12px}
+.ai-busy::before{content:"";display:inline-block;width:12px;height:12px;border:2px solid var(--accent);border-right-color:transparent;border-radius:50%;margin-right:8px;vertical-align:-1px;animation:aispin .8s linear infinite}
+@keyframes aispin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.ai-busy::before{animation:none}}
+.ai-list{max-height:55vh}
+.ai-item{padding:10px 12px;border-top:1px solid var(--line)}
+.ai-item:first-child{border-top:0}
+.ai-check{display:flex;gap:10px;align-items:flex-start;cursor:pointer}
+.ai-check b{overflow-wrap:anywhere}
+.ai-item details{margin:6px 0 0 26px;font-size:13.5px}
+.ai-item summary{cursor:pointer;color:var(--accent);font-size:12.5px}
+.ai-item .rich{margin-top:6px;font-size:13.5px}
 /* Lernmodus */
 .learn{position:fixed;inset:0;z-index:40;background:var(--bg);overflow-y:auto;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 .learn-top{background:var(--surface);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:2}
@@ -370,6 +387,7 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
     <button class="avatar" type="button" id="profBtn" aria-haspopup="menu" aria-expanded="false" aria-label="Profil">?</button>
     <div class="menu" id="profMenu" role="menu" hidden>
       <div class="pm-head"><b id="pmEmail"></b><span id="pmStats"></span></div>
+      <button type="button" role="menuitem" id="pmAi">KI-Einstellungen</button>
       <button type="button" role="menuitem" id="pmLogout">Abmelden</button>
     </div>
   </div>
@@ -542,7 +560,7 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
   <p class="lede">Halte Wissen zu einzelnen Themen auf Karten fest, mit Titel und frei formatierbarem Inhalt, geordnet nach Kategorien.</p>
 </div></header>
 <div class="wrap">
-  <div class="qtools"><button class="btn primary" type="button" id="tNew">+ Neue Karte</button></div>
+  <div class="qtools"><button class="btn primary" type="button" id="tNew">+ Neue Karte</button><button class="btn" type="button" id="tAi">✨ Aus PDF erstellen (KI)</button><input type="file" id="tAiFile" accept=".pdf,application/pdf" hidden></div>
   <form class="entry qeditor" id="tEditor" hidden autocomplete="off">
     <h2 id="tEdTitle">Neue Karte</h2>
     <div class="t-fields">
@@ -644,6 +662,37 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
   </div>
 </div>
 
+<div class="modal" id="aiDlg" hidden role="dialog" aria-modal="true" aria-labelledby="aiDlgTitle">
+  <div class="modal-card">
+    <h2 id="aiDlgTitle">KI-Einstellungen</h2>
+    <p class="hint">Für „Aus PDF erstellen“ nutzt die Seite die KI <b>Google Gemini</b>. Dafür brauchst du einen kostenlosen Schlüssel:</p>
+    <ol class="ai-steps">
+      <li>Öffne <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> und melde dich mit deinem Google-Konto an.</li>
+      <li>Klick auf <b>„API-Schlüssel erstellen“</b> („Create API key“) und kopiere den Schlüssel (beginnt meist mit „AIza…“).</li>
+      <li>Füge ihn hier ein und klick auf <b>Speichern</b>.</li>
+    </ol>
+    <div class="field"><label for="aiKeyIn">Gemini-API-Schlüssel</label><input id="aiKeyIn" type="password" autocomplete="off" placeholder="AIza…"></div>
+    <p class="hint">Der Schlüssel wird geschützt in deinem Konto gespeichert und funktioniert so auf allen deinen Geräten. Er steht nicht im öffentlichen Code. Hinweis: In der Gratis-Stufe darf Google die gesendeten Inhalte zur Verbesserung seiner Dienste verwenden. Lade also keine vertraulichen Dokumente hoch.</p>
+    <div class="row-end"><span class="msg" id="aiKeyMsg" role="status"></span><button type="button" class="btn" id="aiCancel">Abbrechen</button><button type="button" class="btn primary" id="aiSave">Speichern</button></div>
+  </div>
+</div>
+
+<div class="modal" id="aiPdfDlg" hidden role="dialog" aria-modal="true" aria-labelledby="aiPdfTitle">
+  <div class="modal-card">
+    <h2 id="aiPdfTitle">Karten aus PDF erstellen</h2>
+    <p class="hint">Datei: <b id="aiFileName"></b></p>
+    <div class="field"><label for="aiCat">Kategorie für die neuen Karten</label><input id="aiCat" list="tcats"></div>
+    <div id="aiSetup" class="ai-setup">
+      <div class="field"><label for="aiCount">Wie viele Karten?</label>
+        <select id="aiCount"><option value="auto">automatisch (so viele wie sinnvoll)</option><option value="5">etwa 5</option><option value="10" selected>etwa 10</option><option value="15">etwa 15</option><option value="20">etwa 20</option><option value="30">etwa 30</option></select></div>
+      <div class="field"><label for="aiHint">Worauf soll die KI achten? <small class="opt">(optional)</small></label><textarea id="aiHint" rows="2" placeholder="z. B. Schwerpunkt auf Kontraindikationen, je Karte eine Tabelle mit Wirkung und Anwendung"></textarea></div>
+    </div>
+    <p class="hint" id="aiStatus" role="status"></p>
+    <div id="aiResult" hidden><div class="imp-list ai-list" id="aiList"></div></div>
+    <div class="row-end"><button type="button" class="btn" id="aiPdfCancel">Abbrechen</button><button type="button" class="btn primary" id="aiGo">✨ Karten erstellen</button><button type="button" class="btn primary" id="aiOk" hidden>Übernehmen</button></div>
+  </div>
+</div>
+
 <div id="printArea" aria-hidden="true"></div>
 
 <div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="Bild"><button type="button" class="lb-close" aria-label="Schließen">✕</button><img id="lbImg" alt=""><div class="lb-cap" id="lbCap"></div></div>
@@ -724,7 +773,7 @@ const local = {
   get(k,d){ try{ const v = localStorage.getItem("meinlat_"+k); return v===null? d : JSON.parse(v);}catch(e){ return d; } },
   set(k,v){ try{ localStorage.setItem("meinlat_"+k, JSON.stringify(v)); }catch(e){} }
 };
-const state = { q:"", cat:"alle", hide:false, mode:local.get("mode","med"), rate:local.get("rate","0.85"), sayDe:local.get("sayDe",false), say:local.get("say",{}) || {}, coll:(()=>{ const c=local.get("coll",null); return c && Array.isArray(c.vok) && Array.isArray(c.q) ? c : {vok:[],q:[]}; })(), voices:(()=>{ const v=local.get("voices",null); if(Array.isArray(v)) return v; const o=local.get("voice",""); return o?[o]:[]; })(), editing:null, confirmDel:null, parentEdit:null };
+const state = { q:"", cat:"alle", hide:false, mode:local.get("mode","med"), rate:local.get("rate","0.85"), sayDe:local.get("sayDe",false), say:local.get("say",{}) || {}, coll:(()=>{ const c=local.get("coll",null); return c && Array.isArray(c.vok) && Array.isArray(c.q) ? c : {vok:[],q:[]}; })(), voices:(()=>{ const v=local.get("voices",null); if(Array.isArray(v)) return v; const o=local.get("voice",""); return o?[o]:[]; })(), editing:null, confirmDel:null, parentEdit:null, geminiKey:"" };
 const $ = id => document.getElementById(id);
 const NOCAT = "Ohne Kapitel";
 let words = [];          // {id, lat, de, cat, created}
@@ -1253,19 +1302,20 @@ function editRow(w){
 /* ---------- Sprachausgabe ---------- */
 const synth = window.speechSynthesis;
 let voices = [], allVoices = [];
+const LATIN_VOICE = {name:"eSpeak Latein", lang:"la", localService:true, espeak:true};
 const isDe = v=>/^de(-|_|$)/i.test(v.lang), isIt = v=>/^it(-|_|$)/i.test(v.lang);
 function loadVoices(){
-  if(!synth) return;
-  allVoices = synth.getVoices();
+  allVoices = synth ? synth.getVoices() : [];
   // lokale (auf dem Gerät installierte) Stimmen zuerst: sie fallen nicht still auf Englisch zurück
   const rank = v=>(isDe(v)?0:2) + (v.localService?0:1);
-  voices = allVoices.filter(v=>isDe(v)||isIt(v)).sort((a,b)=>rank(a)-rank(b));
+  voices = allVoices.filter(v=>isDe(v)||isIt(v)).sort((a,b)=>rank(a)-rank(b)).concat([LATIN_VOICE]);
   const sel=$("voice"), cur=preferredVoice();
   const label = v=>`${esc(v.name.replace(/^(Microsoft|Google|Apple) /,""))} (${esc(v.lang)}${v.localService?"":", online"})`;
   const de = voices.filter(isDe), it = voices.filter(isIt);
   sel.innerHTML='<option value="">automatisch</option>'
     + (de.length ? '<optgroup label="Deutsch">'+de.map(v=>`<option value="${esc(v.name)}">${label(v)}</option>`).join("")+'</optgroup>' : "")
-    + (it.length ? '<optgroup label="Italienisch (Ersatz)">'+it.map(v=>`<option value="${esc(v.name)}">${label(v)}</option>`).join("")+'</optgroup>' : "");
+    + (it.length ? '<optgroup label="Italienisch (Ersatz)">'+it.map(v=>`<option value="${esc(v.name)}">${label(v)}</option>`).join("")+'</optgroup>' : "")
+    + '<optgroup label="Latein (auf allen Geräten)"><option value="eSpeak Latein">eSpeak Latein (klassisch, Roboterstimme)</option></optgroup>';
   sel.value = cur ? cur.name : "";
   voiceInfo();
 }
@@ -1283,9 +1333,36 @@ function pickVoice(){
   return de.find(v=>/de-AT/i.test(v.lang) && v.localService) || de.find(v=>v.localService) || de[0] || voices.find(isIt) || null;
 }
 function voiceLang(v){ return v && isIt(v) ? "it" : "de"; }
+function germanVoice(){ const de = voices.filter(isDe); return de.find(v=>/de-AT/i.test(v.lang) && v.localService) || de.find(v=>v.localService) || de[0] || null; }
+/* eSpeak-Latein: wird erst beim ersten Gebrauch geladen (Datei mespeak-latein.js neben index.html) */
+let laCtx = null, laSrc = null, laAudio = null, laLoading = null;
+function unlockLatinAudio(){
+  try{ if(!laCtx){ const AC = window.AudioContext || window.webkitAudioContext; if(AC) laCtx = new AC(); } if(laCtx && laCtx.state === "suspended") laCtx.resume(); }catch(e){}
+}
+function loadLatin(){
+  if(window.meSpeakLatin) return Promise.resolve();
+  if(!laLoading) laLoading = loadScript("mespeak-latein.js").catch(()=>{ laLoading = null; throw new Error("Die Latein-Stimme konnte nicht geladen werden. Liegt die Datei „mespeak-latein.js“ im selben Ordner wie die index.html?"); });
+  return laLoading;
+}
+function stopLatin(){ if(laSrc){ try{ laSrc.onended = null; laSrc.stop(); }catch(e){} laSrc = null; } if(laAudio){ try{ laAudio.pause(); }catch(e){} laAudio = null; } }
+async function speakLatin(text, rate, isCurrent){
+  await loadLatin(); if(!isCurrent()) return;
+  const arr = meSpeakLatin.speak(text, {rawdata:"array", voice:"la", speed:Math.max(60, Math.round(170*rate)), pitch:45, wordgap:1});
+  if(!arr || !arr.length) throw new Error("Die Latein-Stimme konnte dieses Wort nicht erzeugen.");
+  const ab = new Uint8Array(arr).buffer;
+  if(laCtx){
+    const buf = await new Promise((res, rej)=>laCtx.decodeAudioData(ab, res, rej));
+    if(!isCurrent()) return;
+    await new Promise(res=>{ const s = laCtx.createBufferSource(); s.buffer = buf; s.connect(laCtx.destination); s.onended = ()=>{ if(laSrc===s) laSrc = null; res(); }; laSrc = s; s.start(); });
+  } else {
+    const url = URL.createObjectURL(new Blob([ab], {type:"audio/wav"}));
+    await new Promise(res=>{ const a = new Audio(url); laAudio = a; a.onended = a.onerror = ()=>{ URL.revokeObjectURL(url); if(laAudio===a) laAudio = null; res(); }; a.play().catch(()=>res()); });
+  }
+}
 function voiceInfo(){
   const w = $("voiceWarn"); if(!w) return;
   const v = pickVoice();
+  if(v && v.espeak){ w.hidden = true; return; }
   if(!allVoices.length){ w.hidden = true; return; }
   if(v && isDe(v)){
     const missing = state.voices.length && !preferredVoice();
@@ -1300,13 +1377,15 @@ function voiceInfo(){
     ? "Auf diesem Gerät ist keine deutsche Stimme installiert. Ersatzweise liest eine italienische Stimme vor, die Latein gut ausspricht. Für die beste Aussprache: deutsche Sprachausgabe installieren (siehe Hinweis unten auf der Seite)."
     : "Auf diesem Gerät ist keine deutsche Stimme installiert, darum klingt die Aussprache englisch. Installiere die deutsche Sprachausgabe (siehe Hinweis unten auf der Seite) und lade die Seite danach neu.";
 }
-function utter(text, rate, v){ const u=new SpeechSynthesisUtterance(text); v = v || pickVoice(); if(v) u.voice=v; u.lang=v?v.lang:"de-DE"; u.rate=rate; return u; }
+function utter(text, rate, v){ const u=new SpeechSynthesisUtterance(text); v = v || pickVoice(); if(v && v.espeak) v = germanVoice(); if(v) u.voice=v; u.lang=v?v.lang:"de-DE"; u.rate=rate; return u; }
 let queueId=0;
 function clearPlaying(){ document.querySelectorAll(".item.playing").forEach(e=>e.classList.remove("playing")); }
-function stopAll(){ queueId++; if(synth) synth.cancel(); clearPlaying(); $("stop").hidden=true; }
+function stopAll(){ queueId++; if(synth) synth.cancel(); stopLatin(); clearPlaying(); $("stop").hidden=true; }
 function playQueue(entries){
-  if(!synth){ $("noTTS").hidden=false; return; }
+  const pv0 = pickVoice(), latin = !!(pv0 && pv0.espeak);
+  if(!synth && !latin){ $("noTTS").hidden=false; return; }
   if(!entries.length) return;
+  if(latin) unlockLatinAudio();
   stopAll(); const id=queueId; let i=0; const rate=parseFloat(state.rate);
   if(entries.length>1) $("stop").hidden=false;
   const next=()=>{
@@ -1314,10 +1393,17 @@ function playQueue(entries){
     if(i>=entries.length){ $("stop").hidden=true; return; }
     const e=entries[i++];
     if(e.el){ e.el.classList.add("playing"); if(entries.length>1 && e.el.offsetParent) e.el.scrollIntoView({block:"center",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"}); }
-    const vv=pickVoice(); const u=utter(e.say || customSay(e.l) || respell(e.l,state.mode,voiceLang(vv)),rate,vv);
-    u.onend=()=>{ if(id!==queueId) return;
-      if(state.sayDe && e.d){ const ud=utter(e.d.replace(/[„“]/g,""),Math.min(1,rate+0.1)); ud.onend=()=>setTimeout(next,450); ud.onerror=()=>setTimeout(next,200); synth.speak(ud); }
+    const vv=pickVoice();
+    const after=()=>{ if(id!==queueId) return;
+      if(state.sayDe && e.d && synth){ const ud=utter(e.d.replace(/[„“]/g,""),Math.min(1,rate+0.1),germanVoice()); ud.onend=()=>setTimeout(next,450); ud.onerror=()=>setTimeout(next,200); synth.speak(ud); }
       else setTimeout(next, entries.length>1?700:0); };
+    if(vv && vv.espeak){
+      if(!window.meSpeakLatin) $("stop").hidden=false;
+      speakLatin(speakable(e.l), rate, ()=>id===queueId).then(after).catch(err=>{ flash(err.message, true); stopAll(); });
+      return;
+    }
+    const u=utter(e.say || customSay(e.l) || respell(e.l,state.mode,voiceLang(vv)),rate,vv);
+    u.onend=after;
     u.onerror=()=>setTimeout(next,200);
     synth.speak(u);
   };
@@ -1325,7 +1411,7 @@ function playQueue(entries){
 }
 
 /* ---------- Bedienung ---------- */
-if(!synth) $("noTTS").hidden=false; else { loadVoices(); synth.onvoiceschanged=loadVoices; }
+loadVoices(); if(!synth) $("noTTS").hidden=false; else synth.onvoiceschanged=loadVoices;
 $("mode").value=state.mode; $("rate").value=state.rate; $("sayDe").checked=state.sayDe;
 $("q").addEventListener("input",e=>{ state.q=e.target.value; render(); });
 $("mode").onchange=e=>{ state.mode=e.target.value; local.set("mode",state.mode); render(); $("inLat").dispatchEvent(new Event("input")); savePrefs(); };
@@ -1347,6 +1433,7 @@ function applyPrefs(d){
   if(d.rate){ state.rate = String(d.rate); local.set("rate", state.rate); }
   if(typeof d.sayDe === "boolean"){ state.sayDe = d.sayDe; local.set("sayDe", d.sayDe); }
   if(d.say && typeof d.say === "object"){ state.say = d.say; local.set("say", d.say); }
+  if(typeof d.geminiKey === "string") state.geminiKey = d.geminiKey;
   if(d.coll && Array.isArray(d.coll.vok) && Array.isArray(d.coll.q)){ state.coll = d.coll; local.set("coll", d.coll); if(typeof renderQ === "function") renderQ(); }
   $("mode").value = state.mode; $("rate").value = state.rate; $("sayDe").checked = state.sayDe;
   loadVoices(); render();
@@ -1362,7 +1449,7 @@ function savePrefs(){
   if(!session || !prefsOk) return;
   clearTimeout(prefsTimer);
   prefsTimer = setTimeout(async ()=>{
-    const d = {voices:state.voices, mode:state.mode, rate:state.rate, sayDe:state.sayDe, say:state.say, coll:state.coll};
+    const d = {voices:state.voices, mode:state.mode, rate:state.rate, sayDe:state.sayDe, say:state.say, coll:state.coll, geminiKey:state.geminiKey||""};
     const {error} = await sb.from("prefs").upsert({user_id:session.user.id, data:d, updated_at:new Date().toISOString()}, {onConflict:"user_id"});
     if(error){ prefsOk = !/prefs|relation|schema cache/i.test(error.message||""); if(prefsOk) flash("Einstellungen konnten nicht im Konto gespeichert werden.", true); }
   }, 600);
@@ -2201,6 +2288,219 @@ function renderT(){
 $("tQ").addEventListener("input", e=>{ tState.q = e.target.value; renderT(); });
 document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="visible" && session && tReady && !tState.editing) loadTopics(); });
 route();
+</script>
+<script>
+/* ================= KI: Themenkarten aus PDF (Google Gemini) ================= */
+const GEM_BASE = "https://generativelanguage.googleapis.com/v1beta";
+let gemModels = null;
+function aiKey(){ return (state.geminiKey || "").trim(); }
+
+async function gemFetch(path, body){
+  const url = `${GEM_BASE}/${path}${path.includes("?")?"&":"?"}key=${encodeURIComponent(aiKey())}`;
+  let res;
+  try{ res = await fetch(url, body ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)} : {}); }
+  catch(e){ throw new Error("Die KI ist nicht erreichbar. Prüfe deine Internetverbindung (oder ob ein Werbeblocker die Verbindung zu Google sperrt)."); }
+  let data = null; try{ data = await res.json(); }catch(e){}
+  if(!res.ok){
+    const msg = (data && data.error && data.error.message) || ("Fehler " + res.status);
+    const e = new Error(msg); e.status = res.status; throw e;
+  }
+  return data;
+}
+function aiErrorText(e){
+  const m = (e && e.message) || "";
+  if(e && (e.status === 400 && /api key|API_KEY/i.test(m) || e.status === 403 && /key/i.test(m))) return "Der KI-Schlüssel ist ungültig. Prüfe ihn im Profil-Menü unter „KI-Einstellungen“.";
+  if(e && e.status === 429) return "Das Gratis-Kontingent der KI ist gerade aufgebraucht (zu viele Anfragen). Warte eine Minute oder versuche es morgen wieder.";
+  if(e && e.status === 403) return "Google erlaubt mit diesem Schlüssel keinen Zugriff: " + m;
+  if(/location|region|country/i.test(m)) return "Google bietet die Gratis-Stufe für dein Konto in deiner Region nicht an: " + m;
+  return m || "Unbekannter Fehler bei der KI.";
+}
+async function gemPickModels(){
+  if(gemModels) return gemModels;
+  const data = await gemFetch("models?pageSize=200");
+  const ok = (data.models || []).filter(m=>(m.supportedGenerationMethods||[]).includes("generateContent")).map(m=>m.name.replace(/^models\//,""));
+  const bad = /image|tts|audio|live|embed|vision|thinking-exp|learnlm|gemma|aqa|robotics|computer/i;
+  const ver = n=>{ const v = n.match(/gemini-(\d+(?:\.\d+)?)/); return v ? parseFloat(v[1]) : 0; };
+  const stable = ok.filter(n=>/^gemini-[\d.]+-flash$/.test(n)).sort((a,b)=>ver(b)-ver(a));
+  const latest = ok.filter(n=>/^gemini-flash-latest$/.test(n));
+  const others = ok.filter(n=>/flash/.test(n) && !bad.test(n) && !stable.includes(n) && !latest.includes(n)).sort((a,b)=>ver(b)-ver(a));
+  gemModels = [...stable, ...latest, ...others];
+  if(!gemModels.length) throw new Error("Für diesen Schlüssel ist kein passendes KI-Modell verfügbar.");
+  return gemModels;
+}
+function fileToB64(file){
+  return new Promise((res, rej)=>{ const r = new FileReader(); r.onload = ()=>res(String(r.result).split(",")[1]); r.onerror = ()=>rej(new Error("Die Datei konnte nicht gelesen werden.")); r.readAsDataURL(file); });
+}
+async function pdfToText(file){
+  await loadScript(PDFJS_URL); pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
+  const doc = await pdfjsLib.getDocument({data: await file.arrayBuffer()}).promise;
+  let t = "";
+  for(let p=1; p<=doc.numPages; p++){ const tc = await (await doc.getPage(p)).getTextContent(); tc.items.forEach(it=>{ t += it.str; if(it.hasEOL) t += "\n"; }); t += "\n\n"; }
+  return t;
+}
+async function aiCardsFromPdf(file, count, hint, onStep){
+  const models = await gemPickModels();
+  const many = count === "auto" ? "so viele Karten, wie inhaltlich sinnvoll sind (höchstens 30)" : `etwa ${count} Karten`;
+  const prompt = `Erstelle aus dem angehängten Dokument Lernkarten (Themenkarten) zum Lernen und Wiederholen.
+Erstelle ${many}. Jede Karte behandelt ein klar abgegrenztes Thema aus dem Dokument.
+- "title": kurzer, prägnanter Titel (höchstens 8 Wörter).
+- "body_html": die wichtigsten Inhalte zu diesem Thema als HTML. Verwende ausschließlich diese Tags: p, strong, em, u, ul, ol, li, br, table, tr, th, td.
+  Nutze Aufzählungen für Merkmale und Schritte, und Tabellen dort, wo etwas verglichen oder übersichtlich gegenübergestellt wird (erste Zeile = Kopfzeile). Fachbegriffe fett.
+- Nur Inhalte aus dem Dokument verwenden, nichts erfinden. Fachlich korrekt bleiben. Sprache: Deutsch.${hint ? "\nZusätzlicher Wunsch der Nutzerin: " + hint : ""}`;
+  let parts;
+  if(file.size <= 15*1024*1024){ parts = [{inline_data:{mime_type:"application/pdf", data: await fileToB64(file)}}, {text:prompt}]; }
+  else {
+    onStep && onStep("Das PDF ist sehr groß, ich lese zuerst den Text aus …");
+    const txt = (await pdfToText(file)).slice(0, 400000);
+    parts = [{text: prompt + "\n\nDOKUMENT:\n" + txt}];
+  }
+  const body = {
+    contents:[{role:"user", parts}],
+    generationConfig:{
+      temperature:0.4, maxOutputTokens:32768, responseMimeType:"application/json",
+      responseSchema:{type:"ARRAY", items:{type:"OBJECT", properties:{title:{type:"STRING"}, body_html:{type:"STRING"}}, required:["title","body_html"]}}
+    }
+  };
+  let lastErr = null;
+  for(const m of models.slice(0, 4)){
+    try{
+      onStep && onStep(`Die KI liest das PDF und erstellt Karten … (Modell: ${m}, das kann bis zu einer Minute dauern)`);
+      const data = await gemFetch(`models/${m}:generateContent`, body);
+      const cand = (data.candidates || [])[0];
+      if(!cand) throw new Error(data.promptFeedback && data.promptFeedback.blockReason ? "Die KI hat das Dokument abgelehnt (" + data.promptFeedback.blockReason + ")." : "Die KI hat keine Antwort geliefert.");
+      const text = (cand.content && cand.content.parts || []).map(p=>p.text||"").join("");
+      let arr;
+      try{ arr = JSON.parse(text); }
+      catch(e){ throw new Error(cand.finishReason === "MAX_TOKENS" ? "Die Antwort war zu lang. Wähle weniger Karten oder ein kürzeres PDF." : "Die Antwort der KI war nicht lesbar. Bitte nochmal versuchen."); }
+      return (Array.isArray(arr) ? arr : []).filter(c=>c && c.title).map(c=>({title:String(c.title).trim(), html: toQuillHtml(String(c.body_html||""))}));
+    }catch(e){
+      lastErr = e;
+      if(e.status === 404 || e.status === 400 && /model/i.test(e.message||"")) continue;
+      throw e;
+    }
+  }
+  throw lastErr || new Error("Kein KI-Modell hat geantwortet.");
+}
+function toQuillHtml(html){
+  const d = document.createElement("div");
+  d.innerHTML = window.DOMPurify ? DOMPurify.sanitize(html, {ALLOWED_TAGS:["p","strong","b","em","i","u","s","ul","ol","li","br","table","thead","tbody","tr","td","th","h2","h3","h4"], ALLOWED_ATTR:[]}) : esc(html);
+  d.querySelectorAll("b").forEach(x=>{ const s = document.createElement("strong"); s.innerHTML = x.innerHTML; x.replaceWith(s); });
+  d.querySelectorAll("i").forEach(x=>{ const s = document.createElement("em"); s.innerHTML = x.innerHTML; x.replaceWith(s); });
+  d.querySelectorAll("h2,h3,h4").forEach(x=>{ const p = document.createElement("p"); p.innerHTML = "<strong>" + x.innerHTML + "</strong>"; x.replaceWith(p); });
+  const flatten = (list, level, out)=>{
+    const type = list.tagName === "OL" ? "ordered" : "bullet";
+    [...list.children].forEach(li=>{
+      if(li.tagName !== "LI") return;
+      const subs = [...li.children].filter(c=>c.tagName==="UL"||c.tagName==="OL"); subs.forEach(s=>s.remove());
+      li.querySelectorAll("p").forEach(p=>{ p.replaceWith(...p.childNodes); });
+      const n = document.createElement("li"); n.setAttribute("data-list", type);
+      if(level) n.className = "ql-indent-" + Math.min(level, 8);
+      n.innerHTML = '<span class="ql-ui"></span>' + li.innerHTML.trim();
+      out.push(n); subs.forEach(s=>flatten(s, level+1, out));
+    });
+  };
+  [...d.querySelectorAll("ul,ol")].filter(l=>!l.parentElement.closest("ul,ol")).forEach(l=>{
+    const items = []; flatten(l, 0, items);
+    const ol = document.createElement("ol"); items.forEach(i=>ol.appendChild(i)); l.replaceWith(ol);
+  });
+  d.querySelectorAll("table").forEach(t=>{
+    const nt = document.createElement("table"), tb = document.createElement("tbody"); nt.appendChild(tb);
+    const rows = [...t.querySelectorAll("tr")];
+    const cols = Math.max(1, ...rows.map(r=>r.children.length));
+    rows.forEach(r=>{
+      const id = "row-" + Math.random().toString(36).slice(2,6);
+      const tr = document.createElement("tr");
+      const cells = [...r.children];
+      for(let c=0; c<cols; c++){
+        const td = document.createElement("td"); td.setAttribute("data-row", id);
+        const src = cells[c];
+        td.innerHTML = src ? (src.tagName === "TH" ? "<strong>" + src.innerHTML + "</strong>" : src.innerHTML) : "<br>";
+        tr.appendChild(td);
+      }
+      tb.appendChild(tr);
+    });
+    t.replaceWith(nt);
+  });
+  [...d.childNodes].forEach(n=>{ if(n.nodeType === 3 && n.textContent.trim()){ const p = document.createElement("p"); p.textContent = n.textContent; n.replaceWith(p); } });
+  return d.innerHTML || "<p></p>";
+}
+
+/* ---- Dialog: KI-Einstellungen ---- */
+function openAiSettings(){
+  toggleMenu($("profBtn"), $("profMenu"), false);
+  $("aiKeyIn").value = aiKey(); $("aiKeyMsg").textContent = ""; $("aiDlg").hidden = false; setTimeout(()=>$("aiKeyIn").focus(), 30);
+}
+$("pmAi").onclick = openAiSettings;
+$("aiCancel").onclick = ()=>{ $("aiDlg").hidden = true; };
+$("aiSave").onclick = async ()=>{
+  const k = $("aiKeyIn").value.trim();
+  state.geminiKey = k; gemModels = null;
+  if(!k){ savePrefs(); $("aiDlg").hidden = true; flash("KI-Schlüssel entfernt."); return; }
+  $("aiKeyMsg").className = "msg"; $("aiKeyMsg").textContent = "Prüfe den Schlüssel …"; $("aiSave").disabled = true;
+  try{ const ms = await gemPickModels(); savePrefs(); $("aiDlg").hidden = true; flash(`KI-Schlüssel gespeichert (Modell: ${ms[0]}).`); }
+  catch(e){ state.geminiKey = ""; $("aiKeyMsg").className = "msg err"; $("aiKeyMsg").textContent = aiErrorText(e); }
+  finally{ $("aiSave").disabled = false; }
+};
+
+/* ---- Dialog: Karten aus PDF ---- */
+let aiFile = null, aiCards = [];
+$("tAi").onclick = ()=>{
+  if(!aiKey()){ openAiSettings(); $("aiKeyMsg").className = "msg"; $("aiKeyMsg").textContent = "Trag zuerst deinen kostenlosen KI-Schlüssel ein, dann kann es losgehen."; return; }
+  $("tAiFile").click();
+};
+$("tAiFile").onchange = e=>{
+  const f = e.target.files[0]; e.target.value = ""; if(!f) return;
+  if(!/\.pdf$/i.test(f.name) && f.type !== "application/pdf"){ flash("Bitte wähle eine PDF-Datei.", true); return; }
+  aiFile = f; aiCards = [];
+  $("aiFileName").textContent = f.name + " (" + (f.size/1024/1024).toFixed(1).replace(".",",") + " MB)";
+  $("aiCat").value = (tState.cat !== "alle" && tState.cat !== TNOCAT) ? tState.cat : catFromFile(f.name);
+  $("aiHint").value = ""; $("aiStatus").textContent = ""; $("aiStatus").className = "hint";
+  $("aiSetup").hidden = false; $("aiResult").hidden = true; $("aiOk").hidden = true; $("aiGo").hidden = false; $("aiGo").disabled = false;
+  $("aiPdfDlg").hidden = false;
+};
+$("aiPdfCancel").onclick = ()=>{ $("aiPdfDlg").hidden = true; aiFile = null; };
+$("aiGo").onclick = async ()=>{
+  if(!aiFile) return;
+  $("aiGo").disabled = true; $("aiStatus").className = "hint ai-busy";
+  try{
+    aiCards = (await aiCardsFromPdf(aiFile, $("aiCount").value, $("aiHint").value.trim(), t=>{ $("aiStatus").textContent = t; })).map(c=>({...c, on:true}));
+    if(!aiCards.length) throw new Error("Die KI hat keine Karten erstellt. Versuch es mit einem anderen Hinweis oder PDF.");
+    $("aiStatus").className = "hint"; $("aiStatus").textContent = `${aiCards.length} Karten vorgeschlagen. Prüfe sie und entferne den Haken bei allem, was du nicht brauchst. Bearbeiten kannst du sie danach jederzeit.`;
+    $("aiSetup").hidden = true; renderAiCards(); $("aiResult").hidden = false; $("aiGo").hidden = true; $("aiOk").hidden = false;
+  }catch(e){ $("aiStatus").className = "msg err"; $("aiStatus").textContent = aiErrorText(e); $("aiGo").disabled = false; }
+};
+function renderAiCards(){
+  const box = $("aiList"); box.innerHTML = "";
+  aiCards.forEach(c=>{
+    const row = document.createElement("div"); row.className = "ai-item";
+    row.innerHTML = `<label class="ai-check"><input type="checkbox" ${c.on?"checked":""}><b></b></label><details><summary>Inhalt ansehen</summary><div class="ql-editor rich"></div></details>`;
+    row.querySelector("b").textContent = c.title;
+    row.querySelector(".rich").innerHTML = sanitize(c.html);
+    row.querySelector("input").onchange = e=>{ c.on = e.target.checked; aiCount(); };
+    box.appendChild(row);
+  });
+  aiCount();
+}
+function aiCount(){
+  const n = aiCards.filter(c=>c.on).length;
+  $("aiOk").disabled = !n; $("aiOk").textContent = n ? `${n} Karten übernehmen` : "Übernehmen";
+}
+$("aiOk").onclick = async ()=>{
+  const cat = $("aiCat").value.trim();
+  const list = aiCards.filter(c=>c.on).map(c=>({cat, title:c.title, body_html:c.html}));
+  $("aiOk").disabled = true; $("aiOk").textContent = "Speichere …";
+  try{
+    for(let i=0; i<list.length; i+=50){
+      const {data, error} = await sb.from("topics").insert(list.slice(i, i+50)).select(TSELF());
+      if(error){ if(tMissing(error)) fail({message:TTABLE_HINT}); fail(error); }
+      data.forEach(r=>topics.push(r));
+    }
+    $("aiPdfDlg").hidden = true; updateProfile();
+    if(cat) setColl("t", [cat], false);
+    renderT(); flash(`${list.length} Karten in „${cat || TNOCAT}“ gespeichert.`);
+  }catch(err){ flash(writeError(err), true); aiCount(); }
+};
+document.addEventListener("keydown", e=>{ if(e.key === "Escape"){ if(!$("aiDlg").hidden) $("aiDlg").hidden = true; else if(!$("aiPdfDlg").hidden && !$("aiGo").disabled) $("aiPdfDlg").hidden = true; } });
 </script>
 </body>
 </html>
