@@ -2301,14 +2301,14 @@ Erstelle ${many}. Jede Karte behandelt ein klar abgegrenztes Thema aus dem Dokum
 - "body_html": die wichtigsten Inhalte zu diesem Thema als HTML. Verwende ausschließlich diese Tags: p, strong, em, u, ul, ol, li, br, table, tr, th, td.
   Nutze Aufzählungen für Merkmale und Schritte, und Tabellen dort, wo etwas verglichen oder übersichtlich gegenübergestellt wird (erste Zeile = Kopfzeile). Fachbegriffe fett.
 - Nur Inhalte aus dem Dokument verwenden, nichts erfinden. Fachlich korrekt bleiben. Sprache: Deutsch.${hint ? "\nZusätzlicher Wunsch der Nutzerin: " + hint : ""}
-Gib die Karten ausschließlich über das Werkzeug „lernkarten_speichern“ zurück.`;
+Gib die Karten ausschließlich über das Werkzeug „lernkarten_speichern“ zurück. Falls du das Werkzeug nicht nutzen kannst, antworte stattdessen nur mit einem JSON-Array der Form [{"title": "...", "body_html": "..."}] ohne weiteren Text.`;
   onStep && onStep("Lese das PDF …");
   const data64 = await fileToB64(file);
   const body = {
     model: aiModel(), max_tokens: 16000,
     tools:[{name:"lernkarten_speichern", description:"Speichert die erstellten Lernkarten.",
       input_schema:{type:"object", properties:{cards:{type:"array", items:{type:"object", properties:{title:{type:"string"}, body_html:{type:"string"}}, required:["title","body_html"]}}}, required:["cards"]}}],
-    tool_choice:{type:"tool", name:"lernkarten_speichern"},
+    tool_choice:{type:"auto"},
     messages:[{role:"user", content:[
       {type:"document", source:{type:"base64", media_type:"application/pdf", data:data64}},
       {type:"text", text:prompt}
@@ -2316,12 +2316,18 @@ Gib die Karten ausschließlich über das Werkzeug „lernkarten_speichern“ zur
   };
   onStep && onStep(`Claude liest das PDF und erstellt Karten … (${state.claudeModel === "haiku" ? "Haiku" : "Sonnet"}, das kann 1–2 Minuten dauern)`);
   const res = await claudeCall(body);
-  const tu = (res.content || []).find(c=>c.type === "tool_use");
-  if(!tu || !tu.input || !Array.isArray(tu.input.cards)){
+  const tu = (res.content || []).find(c=>c.type === "tool_use" && c.input);
+  let cards = tu && Array.isArray(tu.input.cards) ? tu.input.cards : null;
+  if(!cards){
+    const txt = (res.content || []).filter(c=>c.type === "text").map(c=>c.text).join("\n");
+    const a = txt.indexOf("["), b = txt.lastIndexOf("]");
+    if(a >= 0 && b > a){ try{ const arr = JSON.parse(txt.slice(a, b+1)); if(Array.isArray(arr)) cards = arr; }catch(e){} }
+  }
+  if(!cards){
     throw new Error(res.stop_reason === "max_tokens" ? "Die Antwort war zu lang. Wähle weniger Karten oder ein kürzeres PDF." : "Claude hat keine Karten geliefert. Bitte nochmal versuchen.");
   }
   if(res.usage) console.info("Claude-Verbrauch:", res.usage);
-  return tu.input.cards.filter(c=>c && c.title).map(c=>({title:String(c.title).trim(), html: toQuillHtml(String(c.body_html||""))}));
+  return cards.filter(c=>c && c.title).map(c=>({title:String(c.title).trim(), html: toQuillHtml(String(c.body_html||""))}));
 }
 function toQuillHtml(html){
   const d = document.createElement("div");
