@@ -1131,6 +1131,7 @@ async function loadCatImgs(){
   Object.keys(parents).forEach(k=>delete parents[k]);
   data.forEach(r=>{ if(r.img) catImgs[r.name] = r.img; if(r.parent) parents[r.name] = r.parent; });
   await signUrls(Object.values(catImgs));
+  if(typeof renderT === "function" && typeof tReady !== "undefined" && tReady) renderT();   // Kategorie-Bilder der Themen nachziehen
 }
 async function setParent(cat, parent){
   if(!parentOk) fail({message:UEBER_HINT});
