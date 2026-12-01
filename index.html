@@ -99,6 +99,12 @@ section.cat{margin-top:26px}
 .icon.mark:hover{opacity:1;color:var(--mark)}
 .icon.mark[aria-pressed="true"]{opacity:1;color:#fff;background:var(--mark);border-color:var(--mark)}
 .item.marked{box-shadow:inset 3px 0 0 var(--mark)}
+.stone.marked{box-shadow:inset 4px 0 0 var(--mark);border-color:color-mix(in srgb,var(--mark) 45%,var(--line))}
+.mark-filter b,.mk{color:var(--mark);font-weight:800}
+.mark-filter[aria-pressed="true"]{background:var(--mark);border-color:var(--mark);color:#fff}
+.mark-filter[aria-pressed="true"] b{color:#fff}
+.ln-btns{display:inline-flex;gap:8px;align-items:center}
+.ln-mark{position:static}
 .v-mark{position:absolute;top:12px;right:12px;font-weight:700;padding:5px 11px;font-size:13px}
 .v-mark[aria-pressed="true"]{color:#fff;background:var(--mark);border-color:var(--mark);cursor:default}
 #vlCard{position:relative}
@@ -499,6 +505,7 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
       <input id="q" type="search" placeholder="Suchen (Latein oder Deutsch) …" aria-label="Begriffe suchen">
     </div>
     <button class="btn" id="hideDe" aria-pressed="false">Deutsch verdecken</button>
+    <button class="btn mark-filter" id="vMarkFilter" type="button" aria-pressed="false" title="Nur markierte Vokabeln zeigen"><b>!</b> Markierte</button>
     <button class="btn" id="vLearnBtn" type="button">Lernmodus</button>
     <button class="btn" id="playAll">▶ Alle abspielen</button>
     <button class="btn" id="collAll" type="button" hidden>Alle einklappen</button>
@@ -573,6 +580,7 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
       <input id="qQ" type="search" placeholder="Fragen durchsuchen …" aria-label="Fragen durchsuchen">
     </div>
     <label class="chk"><input type="checkbox" id="qOnlyOpen"> nur noch nicht gewusste</label>
+    <label class="chk"><input type="checkbox" id="qOnlyMarked"> nur markierte (<b class="mk">!</b>)</label>
     <span class="qcount" id="qCount"></span>
   </div>
   <div class="qcollbar" id="qCollBar" hidden>
@@ -617,6 +625,7 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
       <input id="tQ" type="search" placeholder="Karten durchsuchen …" aria-label="Karten durchsuchen">
     </div>
+    <label class="chk"><input type="checkbox" id="tOnlyMarked"> nur markierte (<b class="mk">!</b>)</label>
     <span class="qcount" id="tCount"></span>
   </div>
   <div class="qcollbar" id="tCollBar" hidden>
@@ -692,6 +701,7 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
       <h2>Was möchtest du lernen?</h2>
       <div class="field"><label for="lnCatSel">Kapitel</label><select id="lnCatSel"></select></div>
       <label class="chk"><input type="checkbox" id="lnOnlyOpen"> nur Fragen, die ich noch nicht gewusst habe</label>
+      <label class="chk"><input type="checkbox" id="lnOnlyMarked"> nur markierte Fragen (!)</label>
       <label class="chk"><input type="checkbox" id="lnShuffle" checked> zufällige Reihenfolge</label>
       <label class="chk"><input type="checkbox" id="lnAuto"> Frage und Antwort automatisch vorlesen</label>
       <p class="hint" id="lnSetupInfo"></p>
@@ -700,7 +710,7 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
 
     <div id="lnRun" hidden>
       <div class="lcard" id="lnCard">
-        <div class="lcat-row"><div class="lcat" id="lnCat"></div><button type="button" class="btn ln-read" id="lnRead" title="Vorlesen (Taste V)">🔊 Vorlesen</button></div>
+        <div class="lcat-row"><div class="lcat" id="lnCat"></div><span class="ln-btns"><button type="button" class="btn v-mark ln-mark" id="lnMark">! Markieren <kbd>M</kbd></button><button type="button" class="btn ln-read" id="lnRead" title="Vorlesen (Taste V)">🔊 Vorlesen</button></span></div>
         <div class="ql-editor rich lq" id="lnQ"></div>
         <div class="la" id="lnAwrap" hidden>
           <div class="ldiv">Antwort</div>
@@ -862,10 +872,12 @@ const local = {
   get(k,d){ try{ const v = localStorage.getItem("meinlat_"+k); return v===null? d : JSON.parse(v);}catch(e){ return d; } },
   set(k,v){ try{ localStorage.setItem("meinlat_"+k, JSON.stringify(v)); }catch(e){} }
 };
-const isMarked = id=> !!(state.vmark && state.vmark[id]);
-function setMarked(id, on){ if(!state.vmark) state.vmark = {}; if(on) state.vmark[id] = 1; else delete state.vmark[id]; savePrefs(); }
+function markIn(kind, id){ const m = state[kind+"mark"]; return !!(m && m[id]); }
+function setMarkIn(kind, id, on){ const k = kind+"mark"; if(!state[k]) state[k] = {}; if(on) state[k][id] = 1; else delete state[k][id]; savePrefs(); }
+const isMarked = id=> markIn("v", id);
+function setMarked(id, on){ setMarkIn("v", id, on); }
 function sayOrder(v){ return v===true ? "ld" : (v==="ld"||v==="dl") ? v : ""; }
-const state = { q:"", cat:"alle", hide:false, mode:local.get("mode","med"), rate:local.get("rate","0.85"), sayDe:sayOrder(local.get("sayDe","")), say:local.get("say",{}) || {}, coll:(()=>{ const c=local.get("coll",null); return c && Array.isArray(c.vok) && Array.isArray(c.q) ? c : {vok:[],q:[]}; })(), voices:(()=>{ const v=local.get("voices",null); if(Array.isArray(v)) return v; const o=local.get("voice",""); return o?[o]:[]; })(), editing:null, confirmDel:null, parentEdit:null, claudeKey:"", claudeModel:"sonnet", vknown:{}, vmark:{} };
+const state = { q:"", cat:"alle", hide:false, mode:local.get("mode","med"), rate:local.get("rate","0.85"), sayDe:sayOrder(local.get("sayDe","")), say:local.get("say",{}) || {}, coll:(()=>{ const c=local.get("coll",null); return c && Array.isArray(c.vok) && Array.isArray(c.q) ? c : {vok:[],q:[]}; })(), voices:(()=>{ const v=local.get("voices",null); if(Array.isArray(v)) return v; const o=local.get("voice",""); return o?[o]:[]; })(), editing:null, confirmDel:null, parentEdit:null, claudeKey:"", claudeModel:"sonnet", vknown:{}, vmark:{}, qmark:{}, tmark:{}, onlyMarked:false };
 const $ = id => document.getElementById(id);
 const NOCAT = "Ohne Kapitel";
 let words = [];          // {id, lat, de, cat, created}
@@ -1222,7 +1234,7 @@ function render(){
   const G = {};
   gOrder.forEach(g=>{
     if(!g){ G[g] = {body:out, rows:[], hidden:false, nCats:0, nWords:0, loose:true}; return; }
-    const gColl = !q && isColl("vg", g || "—");
+    const gColl = !q && !state.onlyMarked && isColl("vg", g || "—");
     const gs = document.createElement("section"); gs.className = "vgroup";
     gs.innerHTML = `<div class="grp-head"><button class="cat-toggle" type="button" aria-expanded="${!gColl}" title="${gColl?"Überkapitel aufklappen":"Überkapitel zuklappen"}"><span class="chev" aria-hidden="true"></span><h2 class="grp-title"></h2></button><span class="n"></span><span class="grp-btns"><button class="btn" type="button" data-gcoll>Kapitel einklappen</button><button class="btn" type="button" data-gplay data-pkey="${esc("g:"+g)}">${playIcon} Abspielen</button><button class="btn" type="button" data-glearn>Lernen</button></span></div><div class="grp-body"></div>`;
     gs.querySelector(".grp-title").textContent = g || "Ohne Überkapitel";
@@ -1259,7 +1271,7 @@ function render(){
     if(state.cat!=="alle" && state.cat!==cat) return;
     const grp = G[parents[cat]||""];
     if(grp.sec && !grp.added){ out.appendChild(grp.sec); grp.added = true; }
-    const items = words.filter(w=>(w.cat||NOCAT)===cat && (!q || norm(w.lat).includes(q) || norm(w.de).includes(q)));
+    const items = words.filter(w=>(w.cat||NOCAT)===cat && (!state.onlyMarked || isMarked(w.id)) && (!q || norm(w.lat).includes(q) || norm(w.de).includes(q)));
     if(!items.length) return; shown += items.length;
     const sec=document.createElement("section"); sec.className="cat";
     sec.innerHTML = `<div class="cat-head"><button class="cat-toggle" type="button"><span class="chev" aria-hidden="true"></span><h2></h2></button><span class="n">${items.length} ${items.length===1?"Begriff":"Begriffe"}</span><span class="grp-btns"><button class="btn" type="button" data-pkey="${esc("c:"+cat)}">${playIcon} Abspielen</button><button class="btn" type="button" data-vlearn>Lernen</button></span></div>`;
@@ -1304,7 +1316,7 @@ function render(){
     head.addEventListener("drop", e=>{ head.classList.remove("dragging"); const f = imageFromEvent(e); if(f){ e.preventDefault(); if(!catImgOk){ flash(CATIMG_HINT,true); return; } saveCatImg(cat, f); } });
     const list=document.createElement("div"); list.className="list" + (items.some(w=>w.img) ? " with-img" : ""); const rows=[];
     const withImg = items.some(w=>w.img);
-    const collapsed = !q && isColl("vok", cat);
+    const collapsed = !q && !state.onlyMarked && isColl("vok", cat);
     grp.nCats = (grp.nCats||0) + 1; grp.nWords = (grp.nWords||0) + items.length;
     list.hidden = collapsed;
     const tg = sec.querySelector(".cat-toggle"); tg.setAttribute("aria-expanded", !collapsed);
@@ -1350,7 +1362,7 @@ function render(){
     b.hidden = !!q;
     b.onclick = ()=>{ if(anyOpen) setColl("vok", chaps, true); else { setColl("vok", chaps, false); setColl("vg", [g], false); } render(); };
   });
-  if(!shown) out.innerHTML = `<div class="empty"><b>Nichts gefunden</b>Kein Begriff passt zu „${esc(state.q)}“.</div>`;
+  if(!shown) out.innerHTML = state.onlyMarked && !state.q.trim() ? `<div class="empty"><b>Keine markierten Vokabeln</b>Tipp bei einer Vokabel auf das <b>!</b>, um sie zu markieren.</div>` : `<div class="empty"><b>Nichts gefunden</b>Kein Begriff passt zu „${esc(state.q)}“${state.onlyMarked?" unter den markierten":""}.</div>`;
   const vc = cats.filter(c=>state.cat==="alle"||state.cat===c);
   const hideC = !vc.length || !!state.q.trim() || !words.length;
   const gKeys = groupNames.filter(g=>G[g].nCats);
@@ -1513,7 +1525,7 @@ function applyPrefs(d){
   if(d.claudeModel === "sonnet" || d.claudeModel === "haiku") state.claudeModel = d.claudeModel;
   if(typeof d.claudeWs === "string") state.claudeWs = d.claudeWs;
   if(d.vknown && typeof d.vknown === "object") state.vknown = d.vknown;
-  if(d.vmark && typeof d.vmark === "object") state.vmark = d.vmark;
+  ["vmark","qmark","tmark"].forEach(k=>{ if(d[k] && typeof d[k] === "object") state[k] = d[k]; });
   if(d.coll && Array.isArray(d.coll.vok) && Array.isArray(d.coll.q)){ state.coll = d.coll; local.set("coll", d.coll); if(typeof renderQ === "function") renderQ(); }
   $("mode").value = state.mode; $("rate").value = state.rate; $("sayDe").value = state.sayDe;
   loadVoices(); render();
@@ -1529,13 +1541,14 @@ function savePrefs(){
   if(!session || !prefsOk) return;
   clearTimeout(prefsTimer);
   prefsTimer = setTimeout(async ()=>{
-    const d = {voices:state.voices, mode:state.mode, rate:state.rate, sayDe:state.sayDe, say:state.say, coll:state.coll, claudeKey:state.claudeKey||"", claudeModel:state.claudeModel||"sonnet", claudeWs:state.claudeWs||"", vknown:state.vknown||{}, vmark:state.vmark||{}};
+    const d = {voices:state.voices, mode:state.mode, rate:state.rate, sayDe:state.sayDe, say:state.say, coll:state.coll, claudeKey:state.claudeKey||"", claudeModel:state.claudeModel||"sonnet", claudeWs:state.claudeWs||"", vknown:state.vknown||{}, vmark:state.vmark||{}, qmark:state.qmark||{}, tmark:state.tmark||{}};
     const {error} = await sb.from("prefs").upsert({user_id:session.user.id, data:d, updated_at:new Date().toISOString()}, {onConflict:"user_id"});
     if(error){ prefsOk = !/prefs|relation|schema cache/i.test(error.message||""); if(prefsOk) flash("Einstellungen konnten nicht im Konto gespeichert werden.", true); }
   }, 600);
 }
 $("stop").onclick=stopAll;
 $("playAll").dataset.pkey = "all"; playBtn($("playAll"), "all", ()=>visible);
+$("vMarkFilter").onclick=e=>{ state.onlyMarked=!state.onlyMarked; e.currentTarget.setAttribute("aria-pressed",state.onlyMarked); render(); };
 $("hideDe").onclick=e=>{ state.hide=!state.hide; e.currentTarget.setAttribute("aria-pressed",state.hide); document.body.classList.toggle("hide-de",state.hide); document.querySelectorAll(".de.shown").forEach(x=>x.classList.remove("shown")); };
 $("exportBtn").onclick=exportWords;
 (function boot(){
@@ -1611,7 +1624,7 @@ document.addEventListener("click", e=>{
 const QSEL = "id,cat,q_html,a_html,known,created_at";
 const QNOCAT = "Ohne Kapitel";
 let questions = [], qReady = false;
-const qState = { q:"", cat:"alle", onlyOpen:false, open:new Set(), editing:null, confirmDel:null };
+const qState = { q:"", cat:"alle", onlyOpen:false, onlyMarked:false, open:new Set(), editing:null, confirmDel:null };
 
 function sanitize(html){
   if(window.DOMPurify) return DOMPurify.sanitize(String(html||""), {FORBID_ATTR:["contenteditable"]});
@@ -1749,6 +1762,7 @@ function qFiltered(){
   return questions.filter(q=>
     (qState.cat==="alle" || (q.cat||QNOCAT)===qState.cat) &&
     (!qState.onlyOpen || !q.known) &&
+    (!qState.onlyMarked || markIn("q", q.id)) &&
     (!t || norm(htmlToText(q.q_html)).includes(t) || norm(htmlToText(q.a_html)).includes(t)));
 }
 function renderQChips(cats){
@@ -1774,7 +1788,7 @@ function renderQ(){
   if(!questions.length){ out.innerHTML = `<div class="empty q-empty"><b>Noch keine Prüfungsfragen</b>Klick auf „+ Neue Frage“ oder importiere deine Fragen aus einer Excel- oder PDF-Datei.</div>`; return; }
   const list = qFiltered();
   if(!list.length){ out.innerHTML = `<div class="empty q-empty"><b>Nichts gefunden</b>Keine Frage passt zu deiner Auswahl.</div>`; return; }
-  const searching = !!qState.q.trim();
+  const searching = !!qState.q.trim() || qState.onlyMarked;
   const groups = cats.filter(c=>list.some(q=>(q.cat||QNOCAT)===c));
   groups.forEach(c=>{
   const items = list.filter(q=>(q.cat||QNOCAT)===c);
@@ -1788,13 +1802,14 @@ function renderQ(){
   const box = sec.querySelector(".stones"); box.hidden = coll;
   items.forEach((q, qi)=>{
     const open = qState.open.has(q.id), confirming = qState.confirmDel === q.id;
-    const st = document.createElement("article"); st.className = "stone" + (q.known ? " known" : "");
+    const st = document.createElement("article"); const qm = markIn("q", q.id); st.className = "stone" + (q.known ? " known" : "") + (qm ? " marked" : "");
     st.innerHTML = `<div class="st-head"><span class="st-cat"></span><button type="button" class="st-known${q.known?" on":""}" title="Als gewusst markieren">${q.known?"✓ gewusst":"offen"}</button></div>
       <div class="st-q ql-editor rich"></div>
       <div class="st-a ql-editor rich" ${open?"":"hidden"}></div>
       <div class="st-foot">
         <button type="button" class="st-toggle">${open?"Antwort verbergen":"Antwort zeigen"}</button>
         <button class="icon st-read" type="button" aria-label="Frage und Antwort vorlesen" title="Vorlesen">🔊</button>
+        <button class="icon mark" type="button" data-a="mark" aria-pressed="${qm}" aria-label="${qm?"Markierung entfernen":"Markieren"}" title="${qm?"Markierung entfernen":"Markieren"}">!</button>
         ${confirming
           ? `<button class="confirm" type="button" data-a="really">Löschen</button><button class="icon" type="button" data-a="cancel" aria-label="Abbrechen">✕</button>`
           : `<button class="icon" type="button" data-a="edit" aria-label="Bearbeiten" title="Bearbeiten">${editIcon}</button><button class="icon del" type="button" data-a="del" aria-label="Löschen" title="Löschen">${delIcon}</button>`}
@@ -1808,6 +1823,7 @@ function renderQ(){
     st.querySelector(".st-known").onclick = ()=> setKnown(q, !q.known);
     st.querySelectorAll("[data-a]").forEach(b=> b.onclick = async ()=>{
       const a = b.dataset.a;
+      if(a==="mark"){ setMarkIn("q", q.id, !qm); renderQ(); return; }
       if(a==="edit"){ qState.confirmDel=null; openEditor(q); }
       if(a==="del"){ qState.confirmDel=q.id; renderQ(); }
       if(a==="cancel"){ qState.confirmDel=null; renderQ(); }
@@ -1836,14 +1852,24 @@ async function setKnown(q, val){
 }
 $("qQ").addEventListener("input", e=>{ qState.q = e.target.value; renderQ(); });
 $("qOnlyOpen").onchange = e=>{ qState.onlyOpen = e.target.checked; renderQ(); };
+$("qOnlyMarked").onchange = e=>{ qState.onlyMarked = e.target.checked; renderQ(); };
 
 /* ================= Lernmodus ================= */
 const L = { deck:[], i:0, shown:false, res:{}, source:[] };
 function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
 function lnPanel(id){ ["lnSetup","lnRun","lnEnd"].forEach(p=> $(p).hidden = p!==id); }
+function lnSelection(){
+  const c = $("lnCatSel").value, only = $("lnOnlyOpen").checked, mk = $("lnOnlyMarked").checked;
+  return questions.filter(q=>(c==="alle"||(q.cat||QNOCAT)===c) && (!only||!q.known) && (!mk||markIn("q", q.id)));
+}
+function lnMarkBtn(){
+  const q = L.deck[L.i]; if(!q) return; const on = markIn("q", q.id), b = $("lnMark");
+  b.setAttribute("aria-pressed", on); b.innerHTML = on ? "! Markiert" : "! Markieren <kbd>M</kbd>";
+  b.title = on ? "Entfernen kannst du die Markierung in der Fragenliste" : "Diese Frage mit ! markieren";
+}
+function lnMark(){ const q = L.deck[L.i]; if(!q || markIn("q", q.id)) return; setMarkIn("q", q.id, true); lnMarkBtn(); flash("Markiert. Entfernen kannst du das in der Liste."); }
 function lnSetupInfo(){
-  const c = $("lnCatSel").value, only = $("lnOnlyOpen").checked;
-  const n = questions.filter(q=>(c==="alle"||(q.cat||QNOCAT)===c) && (!only||!q.known)).length;
+  const n = lnSelection().length;
   $("lnSetupInfo").textContent = n ? `${n} ${n===1?"Frage":"Fragen"} im Stapel.` : "Für diese Auswahl gibt es keine Fragen.";
   $("lnStart").disabled = !n;
 }
@@ -1851,7 +1877,7 @@ function openLearn(cat){
   if(!questions.length){ qMsg("Leg zuerst ein paar Prüfungsfragen an.", true); return; }
   const sel = $("lnCatSel");
   sel.innerHTML = `<option value="alle">Alle Kapitel</option>` + qCats().map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join("");
-  sel.value = typeof cat === "string" ? cat : qState.cat; $("lnOnlyOpen").checked = qState.onlyOpen;
+  sel.value = typeof cat === "string" ? cat : qState.cat; $("lnOnlyOpen").checked = qState.onlyOpen; $("lnOnlyMarked").checked = qState.onlyMarked;
   lnSetupInfo(); lnPanel("lnSetup");
   $("lnProg").textContent = ""; $("lnBarFill").style.width = "0";
   $("learn").hidden = false; document.body.style.overflow = "hidden";
@@ -1871,6 +1897,7 @@ function showCard(){
   $("lnProg").textContent = `${L.i+1} / ${L.deck.length}`;
   $("lnBarFill").style.width = (L.i / L.deck.length * 100) + "%";
   $("lnPrev").disabled = L.i === 0;
+  lnMarkBtn();
   stopAll();
   if($("lnAuto").checked) readTexts([htmlToText(q.q_html)]);
   $("lnShow").focus();
@@ -1889,10 +1916,10 @@ function finishLearn(){
   $("lnRepeat").hidden = !no; lnPanel("lnEnd");
 }
 $("qLearn").onclick = ()=> openLearn();
-$("lnCatSel").onchange = lnSetupInfo; $("lnOnlyOpen").onchange = lnSetupInfo;
+$("lnCatSel").onchange = lnSetupInfo; $("lnOnlyOpen").onchange = lnSetupInfo; $("lnOnlyMarked").onchange = lnSetupInfo;
+$("lnMark").onclick = e=>{ e.stopPropagation(); lnMark(); };
 $("lnStart").onclick = ()=>{
-  const c = $("lnCatSel").value, only = $("lnOnlyOpen").checked;
-  startDeck(questions.filter(q=>(c==="alle"||(q.cat||QNOCAT)===c) && (!only||!q.known)));
+  startDeck(lnSelection());
 };
 $("lnShow").onclick = reveal;
 $("lnYes").onclick = ()=>rate(true); $("lnNo").onclick = ()=>rate(false);
@@ -2195,7 +2222,7 @@ const TSELF = ()=> tHasImg ? "id,cat,title,body_html,created_at,img" : "id,cat,t
 const TIMG_HINT = "Für Bilder auf Karten fehlt noch die Einrichtung. Führe in Supabase die Datei themen-bild-tabelle.sql aus (SQL Editor → New query → Run) und lade die Seite neu.";
 const TNOCAT = "Ohne Kategorie";
 let topics = [], tReady = false, tLoadError = "";
-const tState = { q:"", cat:"alle", open:new Set(), editing:null, confirmDel:null };
+const tState = { q:"", cat:"alle", onlyMarked:false, open:new Set(), editing:null, confirmDel:null };
 const TTABLE_HINT = "Die Tabelle für Themenbereiche fehlt noch. Führe in Supabase die Datei themen-einrichten.sql aus (SQL Editor → New query → Run) und lade die Seite neu.";
 const tMissing = err=> /topics|relation|does not exist|schema cache|delete_topic/i.test((err && err.message) || "");
 
@@ -2296,6 +2323,7 @@ function tFiltered(){
   const q = norm(tState.q.trim());
   return topics.filter(t=>
     (tState.cat==="alle" || (t.cat||TNOCAT)===tState.cat) &&
+    (!tState.onlyMarked || markIn("t", t.id)) &&
     (!q || norm(t.title).includes(q) || norm(htmlToText(t.body_html)).includes(q)));
 }
 function renderTChips(cats){
@@ -2320,7 +2348,7 @@ function renderT(){
   if(!topics.length){ out.innerHTML = `<div class="empty"><b>Noch keine Karten</b>Klick auf „+ Neue Karte“, gib eine Kategorie, einen Titel und den Inhalt ein.</div>`; return; }
   const list = tFiltered();
   if(!list.length){ out.innerHTML = `<div class="empty"><b>Nichts gefunden</b>Keine Karte passt zu deiner Suche.</div>`; return; }
-  const searching = !!tState.q.trim();
+  const searching = !!tState.q.trim() || tState.onlyMarked;
   const groups = cats.filter(c=>list.some(t=>(t.cat||TNOCAT)===c));
   groups.forEach(c=>{
     const items = list.filter(t=>(t.cat||TNOCAT)===c);
@@ -2354,13 +2382,14 @@ function renderT(){
     const box = sec.querySelector(".stones"); box.hidden = coll;
     items.forEach(t=>{
       const open = tState.open.has(t.id), confirming = tState.confirmDel === t.id;
-      const card = document.createElement("article"); card.className = "stone tcard";
+      const card = document.createElement("article"); const tm = markIn("t", t.id); card.className = "stone tcard" + (tm ? " marked" : "");
       const src = t.img ? (imgUrls[t.img] || "") : "";
       card.innerHTML = `<div class="t-head"><h3 class="t-title"></h3>${src && !open ? `<img class="t-mini" alt="" src="${esc(src)}">` : ""}</div>
         ${src ? `<div class="t-media" ${open?"":"hidden"}><button type="button" class="t-img" aria-label="Bild vergrößern"><img alt="" src="${esc(src)}"></button></div>` : ""}
         <div class="st-a ql-editor rich" ${open?"":"hidden"}></div>
         <div class="st-foot">
           <button type="button" class="st-toggle">${open?"Inhalt verbergen":"Inhalt zeigen"}</button>
+          <button class="icon mark" type="button" data-a="mark" aria-pressed="${tm}" aria-label="${tm?"Markierung entfernen":"Markieren"}" title="${tm?"Markierung entfernen":"Markieren"}">!</button>
           ${confirming
             ? `<button class="confirm" type="button" data-a="really">Löschen</button><button class="icon" type="button" data-a="cancel" aria-label="Abbrechen">✕</button>`
             : `<button class="icon" type="button" data-a="edit" aria-label="Bearbeiten" title="Bearbeiten">${editIcon}</button><button class="icon del" type="button" data-a="del" aria-label="Löschen" title="Löschen">${delIcon}</button>`}
@@ -2373,6 +2402,7 @@ function renderT(){
       const ti = card.querySelector(".t-img"); if(ti) ti.onclick = ()=> openImage(src, t.title, "");
       card.querySelectorAll("[data-a]").forEach(b=> b.onclick = async ()=>{
         const a = b.dataset.a;
+        if(a==="mark"){ setMarkIn("t", t.id, !tm); renderT(); return; }
         if(a==="edit"){ tState.confirmDel=null; openTopicEditor(t); }
         if(a==="del"){ tState.confirmDel=t.id; renderT(); }
         if(a==="cancel"){ tState.confirmDel=null; renderT(); }
@@ -2393,6 +2423,7 @@ function renderT(){
   $("tOpenAll").disabled = !shown.length;
   $("tOpenAll").onclick = ()=>{ shown.forEach(t=> allOpen ? tState.open.delete(t.id) : tState.open.add(t.id)); renderT(); };
 }
+$("tOnlyMarked").onchange = e=>{ tState.onlyMarked = e.target.checked; renderT(); };
 $("tQ").addEventListener("input", e=>{ tState.q = e.target.value; renderT(); });
 document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="visible" && session && tReady && !tState.editing) loadTopics(); });
 route();
@@ -2774,6 +2805,7 @@ $("readStop").onclick = ()=>{ stopAll(); document.querySelectorAll(".stone.readi
 (function(){ const orig = stopAll; window.stopAll = stopAll = function(){ orig(); const rs = document.getElementById("readStop"); if(rs) rs.hidden = true; }; })();
 $("lnRead").onclick = ()=>{ const q = L.deck[L.i]; if(!q) return; readTexts(L.shown ? [htmlToText(q.q_html), "Antwort.", htmlToText(q.a_html)] : [htmlToText(q.q_html)]); };
 document.addEventListener("keydown", e=>{ if(!$("learn").hidden && !$("lnRun").hidden && (e.key==="v"||e.key==="V") && !e.target.matches("input,select,textarea")){ e.preventDefault(); $("lnRead").click(); } });
+document.addEventListener("keydown", e=>{ if(!$("learn").hidden && !$("lnRun").hidden && (e.key==="m"||e.key==="M") && !e.target.matches("input,select,textarea")){ e.preventDefault(); lnMark(); } });
 </script>
 </body>
 </html>
