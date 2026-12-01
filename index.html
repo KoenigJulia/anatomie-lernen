@@ -95,6 +95,14 @@ section.cat{margin-top:26px}
 .item{display:grid;grid-template-columns:40px minmax(0,1.15fr) minmax(0,1fr) auto;gap:12px;align-items:center;padding:9px 10px;border-top:1px solid var(--line)}
 .item:first-child{border-top:0}
 .item.playing{background:var(--accent-soft)}
+.icon.mark{font-weight:800;font-size:16px;line-height:1;color:var(--muted);opacity:.55}
+.icon.mark:hover{opacity:1;color:var(--mark)}
+.icon.mark[aria-pressed="true"]{opacity:1;color:#fff;background:var(--mark);border-color:var(--mark)}
+.item.marked{box-shadow:inset 3px 0 0 var(--mark)}
+.v-mark{position:absolute;top:12px;right:12px;font-weight:700;padding:5px 11px;font-size:13px}
+.v-mark[aria-pressed="true"]{color:#fff;background:var(--mark);border-color:var(--mark);cursor:default}
+#vlCard{position:relative}
+@media (max-width:760px){ .v-mark{position:static;display:block;margin:0 0 6px auto} .v-mark kbd{display:none} }
 .play{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--accent);cursor:pointer;display:grid;place-items:center;padding:0}
 .play:hover,.item.playing .play{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .lat{min-width:0}
@@ -634,6 +642,7 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
       <div class="field"><label for="vlDir">Abfragerichtung</label>
         <select id="vlDir"><option value="ld">Latein → Deutsch</option><option value="dl">Deutsch → Latein</option><option value="mix">gemischt</option></select></div>
       <label class="chk"><input type="checkbox" id="vlOnlyOpen"> nur Vokabeln, die ich noch nicht gewusst habe</label>
+      <label class="chk"><input type="checkbox" id="vlOnlyMarked"> nur markierte Vokabeln (!)</label>
       <label class="chk"><input type="checkbox" id="vlShuffle" checked> zufällige Reihenfolge</label>
       <label class="chk"><input type="checkbox" id="vlAuto" checked> lateinisches Wort automatisch vorlesen</label>
       <p class="hint" id="vlSetupInfo"></p>
@@ -642,6 +651,7 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
     <div id="vlRun" hidden>
       <div class="lcard vcard" id="vlCard">
         <div class="lcat" id="vlCat"></div>
+        <button class="btn v-mark" type="button" id="vlMark">! Markieren <kbd>M</kbd></button>
         <div class="v-q" id="vlQ"></div>
         <div class="v-face" id="vlFront"></div>
         <div class="la" id="vlAwrap" hidden><div class="ldiv">Lösung</div><div class="v-face" id="vlBack"></div></div>
@@ -852,8 +862,10 @@ const local = {
   get(k,d){ try{ const v = localStorage.getItem("meinlat_"+k); return v===null? d : JSON.parse(v);}catch(e){ return d; } },
   set(k,v){ try{ localStorage.setItem("meinlat_"+k, JSON.stringify(v)); }catch(e){} }
 };
+const isMarked = id=> !!(state.vmark && state.vmark[id]);
+function setMarked(id, on){ if(!state.vmark) state.vmark = {}; if(on) state.vmark[id] = 1; else delete state.vmark[id]; savePrefs(); }
 function sayOrder(v){ return v===true ? "ld" : (v==="ld"||v==="dl") ? v : ""; }
-const state = { q:"", cat:"alle", hide:false, mode:local.get("mode","med"), rate:local.get("rate","0.85"), sayDe:sayOrder(local.get("sayDe","")), say:local.get("say",{}) || {}, coll:(()=>{ const c=local.get("coll",null); return c && Array.isArray(c.vok) && Array.isArray(c.q) ? c : {vok:[],q:[]}; })(), voices:(()=>{ const v=local.get("voices",null); if(Array.isArray(v)) return v; const o=local.get("voice",""); return o?[o]:[]; })(), editing:null, confirmDel:null, parentEdit:null, claudeKey:"", claudeModel:"sonnet", vknown:{} };
+const state = { q:"", cat:"alle", hide:false, mode:local.get("mode","med"), rate:local.get("rate","0.85"), sayDe:sayOrder(local.get("sayDe","")), say:local.get("say",{}) || {}, coll:(()=>{ const c=local.get("coll",null); return c && Array.isArray(c.vok) && Array.isArray(c.q) ? c : {vok:[],q:[]}; })(), voices:(()=>{ const v=local.get("voices",null); if(Array.isArray(v)) return v; const o=local.get("voice",""); return o?[o]:[]; })(), editing:null, confirmDel:null, parentEdit:null, claudeKey:"", claudeModel:"sonnet", vknown:{}, vmark:{} };
 const $ = id => document.getElementById(id);
 const NOCAT = "Ohne Kapitel";
 let words = [];          // {id, lat, de, cat, created}
@@ -1300,13 +1312,13 @@ function render(){
     tg.onclick = ()=>{ if(q) return; setColl("vok", [cat], !collapsed); render(); };
     items.forEach(w=>{
       if(state.editing===w.id){ list.appendChild(editRow(w)); return; }
-      const r=document.createElement("div"); r.className="item";
+      const r=document.createElement("div"); r.className="item" + (isMarked(w.id) ? " marked" : "");
       const confirming = state.confirmDel===w.id;
       r.innerHTML = `<button class="play" type="button" aria-label="${esc(w.lat)} anhören">${playIcon}</button>
         ${withImg ? (w.img ? `<button class="thumb" type="button" aria-label="Bild zu ${esc(w.lat)} vergrößern"><img alt="" loading="lazy" src="${esc(imgUrls[w.img]||"")}"></button>` : `<span class="thumb-empty"></span>`) : ""}
         <div class="lat"><div class="w">${esc(w.lat)}</div><button type="button" class="ph ph-edit" title="Aussprache anpassen">${customSay(w.lat) ? esc(customSay(w.lat)) + " ✎" : esc(respell(w.lat,state.mode))}</button></div>
         <div class="de">${esc(w.de)}</div>
-        <div class="acts">${canWrite ? (confirming
+        <div class="acts"><button class="icon mark" type="button" data-a="mark" aria-pressed="${isMarked(w.id)}" aria-label="${isMarked(w.id)?"Markierung entfernen":"Markieren"}" title="${isMarked(w.id)?"Markierung entfernen":"Markieren"}">!</button>${canWrite ? (confirming
           ? `<button class="confirm" type="button" data-a="really">Löschen</button><button class="icon" type="button" data-a="cancel" aria-label="Abbrechen">✕</button>`
           : `<button class="icon" type="button" data-a="edit" aria-label="Bearbeiten" title="Bearbeiten">${editIcon}</button><button class="icon del" type="button" data-a="del" aria-label="Löschen" title="Löschen">${delIcon}</button>`) : ""}</div>`;
       const entry={el:r,l:w.lat,d:w.de};
@@ -1316,6 +1328,7 @@ function render(){
       r.querySelector(".de").onclick=e=>e.currentTarget.classList.add("shown");
       r.querySelectorAll("[data-a]").forEach(b=>b.onclick=async ()=>{
         const a=b.dataset.a;
+        if(a==="mark"){ setMarked(w.id, !isMarked(w.id)); render(); return; }
         if(a==="edit"){ state.editing=w.id; state.confirmDel=null; render(); }
         if(a==="del"){ state.confirmDel=w.id; render(); }
         if(a==="cancel"){ state.confirmDel=null; render(); }
@@ -1500,6 +1513,7 @@ function applyPrefs(d){
   if(d.claudeModel === "sonnet" || d.claudeModel === "haiku") state.claudeModel = d.claudeModel;
   if(typeof d.claudeWs === "string") state.claudeWs = d.claudeWs;
   if(d.vknown && typeof d.vknown === "object") state.vknown = d.vknown;
+  if(d.vmark && typeof d.vmark === "object") state.vmark = d.vmark;
   if(d.coll && Array.isArray(d.coll.vok) && Array.isArray(d.coll.q)){ state.coll = d.coll; local.set("coll", d.coll); if(typeof renderQ === "function") renderQ(); }
   $("mode").value = state.mode; $("rate").value = state.rate; $("sayDe").value = state.sayDe;
   loadVoices(); render();
@@ -1515,7 +1529,7 @@ function savePrefs(){
   if(!session || !prefsOk) return;
   clearTimeout(prefsTimer);
   prefsTimer = setTimeout(async ()=>{
-    const d = {voices:state.voices, mode:state.mode, rate:state.rate, sayDe:state.sayDe, say:state.say, coll:state.coll, claudeKey:state.claudeKey||"", claudeModel:state.claudeModel||"sonnet", claudeWs:state.claudeWs||"", vknown:state.vknown||{}};
+    const d = {voices:state.voices, mode:state.mode, rate:state.rate, sayDe:state.sayDe, say:state.say, coll:state.coll, claudeKey:state.claudeKey||"", claudeModel:state.claudeModel||"sonnet", claudeWs:state.claudeWs||"", vknown:state.vknown||{}, vmark:state.vmark||{}};
     const {error} = await sb.from("prefs").upsert({user_id:session.user.id, data:d, updated_at:new Date().toISOString()}, {onConflict:"user_id"});
     if(error){ prefsOk = !/prefs|relation|schema cache/i.test(error.message||""); if(prefsOk) flash("Einstellungen konnten nicht im Konto gespeichert werden.", true); }
   }, 600);
@@ -2596,13 +2610,13 @@ function vSelection(){
     if(sel.startsWith("g:")) return parents[c] === sel.slice(2);
     if(sel.startsWith("c:")) return c === sel.slice(2);
     return true;
-  }).filter(w=> !$("vlOnlyOpen").checked || !vKnown(w.id));
+  }).filter(w=> !$("vlOnlyOpen").checked || !vKnown(w.id)).filter(w=> !$("vlOnlyMarked").checked || isMarked(w.id));
 }
 function vSetupInfo(){
   const sel = $("vlSel").value;
   const all = words.filter(w=>{ const c = w.cat||NOCAT; return sel==="alle" || (sel.startsWith("g:") ? parents[c]===sel.slice(2) : c===sel.slice(2)); });
   const known = all.filter(w=>vKnown(w.id)).length, n = vSelection().length;
-  $("vlSetupInfo").textContent = n ? `${n} ${n===1?"Vokabel":"Vokabeln"} im Stapel · insgesamt ${known} von ${all.length} gewusst.` : (all.length ? `Alle ${all.length} Vokabeln dieser Auswahl hast du schon gewusst. Entferne den Haken bei „nur noch nicht gewusste“ oder setze den Fortschritt zurück.` : "Für diese Auswahl gibt es keine Vokabeln.");
+  $("vlSetupInfo").textContent = (!n && $("vlOnlyMarked").checked && !all.some(w=>isMarked(w.id))) ? "In dieser Auswahl hast du noch keine Vokabel mit ! markiert." : n ? `${n} ${n===1?"Vokabel":"Vokabeln"} im Stapel · insgesamt ${known} von ${all.length} gewusst.` : (all.length ? `Alle ${all.length} Vokabeln dieser Auswahl hast du schon gewusst. Entferne den Haken bei „nur noch nicht gewusste“ oder setze den Fortschritt zurück.` : "Für diese Auswahl gibt es keine Vokabeln.");
   $("vlStart").disabled = !n;
   $("vlReset").hidden = !known;
   $("vlReset").textContent = vResetConfirm ? "Wirklich zurücksetzen?" : "Fortschritt dieser Auswahl zurücksetzen";
@@ -2656,6 +2670,7 @@ function vShow(){
   $("vlProg").textContent = `${V.i+1} / ${V.deck.length}`;
   $("vlBarFill").style.width = (V.i / V.deck.length * 100) + "%";
   $("vlPrev").disabled = V.i === 0;
+  vMarkBtn();
   stopAll();
   if(front === "lat" && $("vlAuto").checked) vSay(w);
   $("vlShow").focus();
@@ -2682,6 +2697,14 @@ function vFinish(){
 $("vLearnBtn").onclick = ()=> openVLearn();
 $("vlSel").onchange = ()=>{ vResetConfirm = false; vSetupInfo(); };
 $("vlOnlyOpen").onchange = vSetupInfo;
+$("vlOnlyMarked").onchange = vSetupInfo;
+function vMarkBtn(){
+  const w = V.deck[V.i]; if(!w) return; const on = isMarked(w.id), b = $("vlMark");
+  b.setAttribute("aria-pressed", on); b.innerHTML = on ? "! Markiert" : "! Markieren <kbd>M</kbd>";
+  b.title = on ? "Entfernen kannst du die Markierung in der Vokabelliste" : "Diese Vokabel mit ! markieren";
+}
+function vMark(){ const w = V.deck[V.i]; if(!w || isMarked(w.id)) return; setMarked(w.id, true); vMarkBtn(); flash("Markiert. Entfernen kannst du das in der Liste."); }
+$("vlMark").onclick = e=>{ e.stopPropagation(); vMark(); };
 $("vlReset").onclick = ()=>{
   if(!vResetConfirm){ vResetConfirm = true; vSetupInfo(); return; }
   vResetConfirm = false;
@@ -2706,6 +2729,7 @@ document.addEventListener("keydown", e=>{
   else if(V.shown && (e.key === "1" || e.key === "ArrowLeft")){ e.preventDefault(); vRate(false); }
   else if(V.shown && (e.key === "2" || e.key === "ArrowRight")){ e.preventDefault(); vRate(true); }
   else if(e.key === "p" || e.key === "P"){ e.preventDefault(); vSay(V.deck[V.i]); }
+  else if(e.key === "m" || e.key === "M"){ e.preventDefault(); vMark(); }
 });
 
 /* ================= Vorlesen von Prüfungsfragen ================= */
