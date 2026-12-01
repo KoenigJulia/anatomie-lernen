@@ -1539,7 +1539,7 @@ async function loadPrefs(){
   clearTimeout(prefsRetry);
   const {data, error} = await sb.from("prefs").select("data").maybeSingle();
   if(error){
-    if(/prefs|relation|schema cache|does not exist/i.test(error.message||"")){ prefsOk = false; return; }
+    if(/prefs|relation|schema cache|does not exist/i.test(error.message||"")){ prefsOk = false; flash("Markierungen und Einstellungen können nicht im Konto gespeichert werden: Die Tabelle „prefs“ fehlt. Führe in Supabase die Datei einstellungen-einrichten.sql aus.", true); return; }
     prefsRetry = setTimeout(loadPrefs, 3000); return;   // Netzwerkfehler: später nochmal versuchen, bis dahin nichts überschreiben
   }
   prefsOk = true;
