@@ -104,7 +104,9 @@ section.cat{margin-top:26px}
 .mark-filter[aria-pressed="true"]{background:var(--mark);border-color:var(--mark);color:#fff}
 .mark-filter[aria-pressed="true"] b{color:#fff}
 .ln-btns{display:inline-flex;gap:8px;align-items:center}
-.ln-mark{position:static}
+.btn.ln-mark{position:static;padding:5px 10px;font-size:12.5px}
+.ln-ttl{font-family:var(--f-display);font-size:26px;margin:6px 0 0;text-align:center}
+.ln-timg{max-width:100%;max-height:340px;border-radius:8px;display:block;margin:0 auto}
 .v-mark{position:absolute;top:12px;right:12px;font-weight:700;padding:5px 11px;font-size:13px}
 .v-mark[aria-pressed="true"]{color:#fff;background:var(--mark);border-color:var(--mark);cursor:default}
 #vlCard{position:relative}
@@ -599,7 +601,7 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
   <p class="lede">Halte Wissen zu einzelnen Themen auf Karten fest, mit Titel und frei formatierbarem Inhalt, geordnet nach Kategorien.</p>
 </div></header>
 <div class="wrap">
-  <div class="qtools"><button class="btn primary" type="button" id="tNew">+ Neue Karte</button><button class="btn" type="button" id="tAi">✨ Aus PDF erstellen (KI)</button><input type="file" id="tAiFile" accept=".pdf,application/pdf" hidden></div>
+  <div class="qtools"><button class="btn primary" type="button" id="tNew">+ Neue Karte</button><button class="btn" type="button" id="tLearn">▶ Lernmodus starten</button><button class="btn" type="button" id="tAi">✨ Aus PDF erstellen (KI)</button><input type="file" id="tAiFile" accept=".pdf,application/pdf" hidden></div>
   <form class="entry qeditor" id="tEditor" hidden autocomplete="off">
     <h2 id="tEdTitle">Neue Karte</h2>
     <div class="t-fields">
@@ -649,7 +651,7 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
       <h2>Was möchtest du lernen?</h2>
       <div class="field"><label for="vlSel">Auswahl</label><select id="vlSel"></select></div>
       <div class="field"><label for="vlDir">Abfragerichtung</label>
-        <select id="vlDir"><option value="ld">Latein → Deutsch</option><option value="dl">Deutsch → Latein</option><option value="mix">gemischt</option></select></div>
+        <select id="vlDir"><option value="dl" selected>Deutsch → Latein</option><option value="ld">Latein → Deutsch</option><option value="mix">gemischt</option></select></div>
       <label class="chk"><input type="checkbox" id="vlOnlyOpen"> nur Vokabeln, die ich noch nicht gewusst habe</label>
       <label class="chk"><input type="checkbox" id="vlOnlyMarked"> nur markierte Vokabeln (!)</label>
       <label class="chk"><input type="checkbox" id="vlShuffle" checked> zufällige Reihenfolge</label>
@@ -699,11 +701,11 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
   <div class="wrap learn-body">
     <div class="ln-panel" id="lnSetup">
       <h2>Was möchtest du lernen?</h2>
-      <div class="field"><label for="lnCatSel">Kapitel</label><select id="lnCatSel"></select></div>
-      <label class="chk"><input type="checkbox" id="lnOnlyOpen"> nur Fragen, die ich noch nicht gewusst habe</label>
-      <label class="chk"><input type="checkbox" id="lnOnlyMarked"> nur markierte Fragen (!)</label>
+      <div class="field"><label for="lnCatSel" id="lnCatLbl">Kapitel</label><select id="lnCatSel"></select></div>
+      <label class="chk"><input type="checkbox" id="lnOnlyOpen"> <span id="lnOnlyOpenTxt">nur Fragen, die ich noch nicht gewusst habe</span></label>
+      <label class="chk"><input type="checkbox" id="lnOnlyMarked"> <span id="lnOnlyMarkedTxt">nur markierte Fragen (!)</span></label>
       <label class="chk"><input type="checkbox" id="lnShuffle" checked> zufällige Reihenfolge</label>
-      <label class="chk"><input type="checkbox" id="lnAuto"> Frage und Antwort automatisch vorlesen</label>
+      <label class="chk"><input type="checkbox" id="lnAuto"> <span id="lnAutoTxt">Frage und Antwort automatisch vorlesen</span></label>
       <p class="hint" id="lnSetupInfo"></p>
       <div><button class="btn primary big" type="button" id="lnStart">Los geht's</button></div>
     </div>
@@ -713,12 +715,12 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
         <div class="lcat-row"><div class="lcat" id="lnCat"></div><span class="ln-btns"><button type="button" class="btn v-mark ln-mark" id="lnMark">! Markieren <kbd>M</kbd></button><button type="button" class="btn ln-read" id="lnRead" title="Vorlesen (Taste V)">🔊 Vorlesen</button></span></div>
         <div class="ql-editor rich lq" id="lnQ"></div>
         <div class="la" id="lnAwrap" hidden>
-          <div class="ldiv">Antwort</div>
+          <div class="ldiv" id="lnADiv">Antwort</div>
           <div class="ql-editor rich" id="lnA"></div>
         </div>
       </div>
       <div class="lctrl">
-        <button class="btn primary big" type="button" id="lnShow">Antwort zeigen <kbd>Leertaste</kbd></button>
+        <button class="btn primary big" type="button" id="lnShow"><span id="lnShowTxt">Antwort zeigen</span> <kbd>Leertaste</kbd></button>
         <div class="ln-rate" id="lnRate" hidden>
           <button class="btn big ln-no" type="button" id="lnNo">✗ Nochmal <kbd>1</kbd></button>
           <button class="btn big ln-yes" type="button" id="lnYes">✓ Gewusst <kbd>2</kbd></button>
@@ -877,7 +879,7 @@ function setMarkIn(kind, id, on){ const k = kind+"mark"; if(!state[k]) state[k] 
 const isMarked = id=> markIn("v", id);
 function setMarked(id, on){ setMarkIn("v", id, on); }
 function sayOrder(v){ return v===true ? "ld" : (v==="ld"||v==="dl") ? v : ""; }
-const state = { q:"", cat:"alle", hide:false, mode:local.get("mode","med"), rate:local.get("rate","0.85"), sayDe:sayOrder(local.get("sayDe","")), say:local.get("say",{}) || {}, coll:(()=>{ const c=local.get("coll",null); return c && Array.isArray(c.vok) && Array.isArray(c.q) ? c : {vok:[],q:[]}; })(), voices:(()=>{ const v=local.get("voices",null); if(Array.isArray(v)) return v; const o=local.get("voice",""); return o?[o]:[]; })(), editing:null, confirmDel:null, parentEdit:null, claudeKey:"", claudeModel:"sonnet", vknown:{}, vmark:{}, qmark:{}, tmark:{}, onlyMarked:false };
+const state = { q:"", cat:"alle", hide:false, mode:local.get("mode","med"), rate:local.get("rate","0.85"), sayDe:sayOrder(local.get("sayDe","")), say:local.get("say",{}) || {}, coll:(()=>{ const c=local.get("coll",null); return c && Array.isArray(c.vok) && Array.isArray(c.q) ? c : {vok:[],q:[]}; })(), voices:(()=>{ const v=local.get("voices",null); if(Array.isArray(v)) return v; const o=local.get("voice",""); return o?[o]:[]; })(), editing:null, confirmDel:null, parentEdit:null, claudeKey:"", claudeModel:"sonnet", vknown:{}, vmark:{}, qmark:{}, tmark:{}, tknown:{}, onlyMarked:false };
 const $ = id => document.getElementById(id);
 const NOCAT = "Ohne Kapitel";
 let words = [];          // {id, lat, de, cat, created}
@@ -1513,7 +1515,7 @@ $("voice").onchange=e=>{
   playQueue([{el:null,l:"Musculus sternocleidomastoideus",d:""}]);
 };
 /* ---------- Einstellungen im Konto speichern (für alle Geräte) ---------- */
-let prefsOk = true, prefsTimer = null;
+let prefsOk = true, prefsTimer = null, prefsLoaded = false, prefsDirty = false, prefsRetry = null;
 function applyPrefs(d){
   if(!d) return;
   if(Array.isArray(d.voices)){ state.voices = d.voices.filter(n=>n!=="eSpeak Latein"); local.set("voices", state.voices); if(state.voices.length !== d.voices.length) savePrefs(); }
@@ -1525,26 +1527,44 @@ function applyPrefs(d){
   if(d.claudeModel === "sonnet" || d.claudeModel === "haiku") state.claudeModel = d.claudeModel;
   if(typeof d.claudeWs === "string") state.claudeWs = d.claudeWs;
   if(d.vknown && typeof d.vknown === "object") state.vknown = d.vknown;
-  ["vmark","qmark","tmark"].forEach(k=>{ if(d[k] && typeof d[k] === "object") state[k] = d[k]; });
+  ["vknown","vmark","qmark","tmark","tknown"].forEach(k=>{ if(d[k] && typeof d[k] === "object") state[k] = prefsDirty ? Object.assign({}, d[k], state[k]) : d[k]; });
   if(d.coll && Array.isArray(d.coll.vok) && Array.isArray(d.coll.q)){ state.coll = d.coll; local.set("coll", d.coll); if(typeof renderQ === "function") renderQ(); }
   $("mode").value = state.mode; $("rate").value = state.rate; $("sayDe").value = state.sayDe;
   loadVoices(); render();
+  if(typeof renderQ === "function" && qReady) renderQ();
+  if(typeof renderT === "function" && tReady) renderT();
 }
 async function loadPrefs(){
   if(!session) return;
+  clearTimeout(prefsRetry);
   const {data, error} = await sb.from("prefs").select("data").maybeSingle();
-  if(error){ prefsOk = false; return; }
+  if(error){
+    if(/prefs|relation|schema cache|does not exist/i.test(error.message||"")){ prefsOk = false; return; }
+    prefsRetry = setTimeout(loadPrefs, 3000); return;   // Netzwerkfehler: später nochmal versuchen, bis dahin nichts überschreiben
+  }
   prefsOk = true;
-  if(data && data.data) applyPrefs(data.data); else savePrefs();
+  if(data && data.data) applyPrefs(data.data);
+  prefsLoaded = true;
+  if(prefsDirty || !(data && data.data)) savePrefs();
 }
+function prefsData(){
+  return {voices:state.voices, mode:state.mode, rate:state.rate, sayDe:state.sayDe, say:state.say, coll:state.coll, claudeKey:state.claudeKey||"", claudeModel:state.claudeModel||"sonnet", claudeWs:state.claudeWs||"", vknown:state.vknown||{}, vmark:state.vmark||{}, qmark:state.qmark||{}, tmark:state.tmark||{}, tknown:state.tknown||{}};
+}
+async function writePrefs(){
+  prefsTimer = null; if(!session) return;
+  const {error} = await sb.from("prefs").upsert({user_id:session.user.id, data:prefsData(), updated_at:new Date().toISOString()}, {onConflict:"user_id"});
+  if(error){ prefsOk = !/prefs|relation|schema cache/i.test(error.message||""); flash("Einstellungen konnten nicht im Konto gespeichert werden: " + error.message, true); if(prefsOk){ prefsDirty = true; setTimeout(savePrefs, 4000); } }
+  else prefsDirty = false;
+}
+function flushPrefs(){ if(prefsTimer){ clearTimeout(prefsTimer); writePrefs(); } }
+document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState === "hidden") flushPrefs(); });
+window.addEventListener("pagehide", flushPrefs);
 function savePrefs(){
   if(!session || !prefsOk) return;
+  prefsDirty = true;
+  if(!prefsLoaded) return;          // erst speichern, wenn die gespeicherten Einstellungen geladen sind
   clearTimeout(prefsTimer);
-  prefsTimer = setTimeout(async ()=>{
-    const d = {voices:state.voices, mode:state.mode, rate:state.rate, sayDe:state.sayDe, say:state.say, coll:state.coll, claudeKey:state.claudeKey||"", claudeModel:state.claudeModel||"sonnet", claudeWs:state.claudeWs||"", vknown:state.vknown||{}, vmark:state.vmark||{}, qmark:state.qmark||{}, tmark:state.tmark||{}};
-    const {error} = await sb.from("prefs").upsert({user_id:session.user.id, data:d, updated_at:new Date().toISOString()}, {onConflict:"user_id"});
-    if(error){ prefsOk = !/prefs|relation|schema cache/i.test(error.message||""); if(prefsOk) flash("Einstellungen konnten nicht im Konto gespeichert werden.", true); }
-  }, 600);
+  prefsTimer = setTimeout(writePrefs, 300);
 }
 $("stop").onclick=stopAll;
 $("playAll").dataset.pkey = "all"; playBtn($("playAll"), "all", ()=>visible);
@@ -1605,7 +1625,7 @@ function afterSession(inApp){
   $("appbar").hidden = !inApp;
   $("logoutBtn").hidden = true;
   if(inApp){ updateProfile(); loadQuestions(); loadPrefs(); if(window.loadTopics) loadTopics(); }
-  else { questions = []; qReady = false; $("viewFragen").hidden = true; closeLearn(); if(window.loadTopics){ topics = []; tReady = false; $("viewThemen").hidden = true; } }
+  else { prefsLoaded = false; prefsDirty = false; clearTimeout(prefsTimer); prefsTimer = null; questions = []; qReady = false; $("viewFragen").hidden = true; closeLearn(); if(window.loadTopics){ topics = []; tReady = false; $("viewThemen").hidden = true; } }
   route();
 }
 function toggleMenu(btn, menu, open){
@@ -1855,35 +1875,51 @@ $("qOnlyOpen").onchange = e=>{ qState.onlyOpen = e.target.checked; renderQ(); };
 $("qOnlyMarked").onchange = e=>{ qState.onlyMarked = e.target.checked; renderQ(); };
 
 /* ================= Lernmodus ================= */
-const L = { deck:[], i:0, shown:false, res:{}, source:[] };
+const L = { deck:[], i:0, shown:false, res:{}, source:[], kind:"q" };
+const LK = {
+  q:{ items:()=>questions, cats:()=>qCats(), nocat:()=>QNOCAT, known:q=>!!q.known, setKnown:(q,ok)=>setKnown(q,ok),
+      front:q=>sanitize(q.q_html), back:q=>sanitize(q.a_html), frontText:q=>htmlToText(q.q_html), backText:q=>htmlToText(q.a_html),
+      txt:{cat:"Kapitel", all:"Alle Kapitel", one:"Frage", many:"Fragen", open:"nur Fragen, die ich noch nicht gewusst habe", marked:"nur markierte Fragen (!)", auto:"Frage und Antwort automatisch vorlesen", show:"Antwort zeigen", div:"Antwort", empty:"Leg zuerst ein paar Prüfungsfragen an."} },
+  t:{ items:()=>topics, cats:()=>tCats(), nocat:()=>TNOCAT, known:t=>!!(state.tknown && state.tknown[t.id]),
+      setKnown:(t,ok)=>{ if(!state.tknown) state.tknown = {}; if(ok) state.tknown[t.id] = 1; else delete state.tknown[t.id]; savePrefs(); },
+      front:t=>`<h2 class="ln-ttl">${esc(t.title)}</h2>`, back:t=>(t.img && imgUrls[t.img] ? `<p><img class="ln-timg" alt="" src="${esc(imgUrls[t.img])}"></p>` : "") + sanitize(t.body_html),
+      frontText:t=>t.title, backText:t=>htmlToText(t.body_html),
+      txt:{cat:"Kategorie", all:"Alle Kategorien", one:"Karte", many:"Karten", open:"nur Karten, die ich noch nicht gewusst habe", marked:"nur markierte Karten (!)", auto:"Titel und Inhalt automatisch vorlesen", show:"Inhalt zeigen", div:"Inhalt", empty:"Leg zuerst ein paar Karten an."} }
+};
+const LX = ()=> LK[L.kind];
 function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
 function lnPanel(id){ ["lnSetup","lnRun","lnEnd"].forEach(p=> $(p).hidden = p!==id); }
 function lnSelection(){
-  const c = $("lnCatSel").value, only = $("lnOnlyOpen").checked, mk = $("lnOnlyMarked").checked;
-  return questions.filter(q=>(c==="alle"||(q.cat||QNOCAT)===c) && (!only||!q.known) && (!mk||markIn("q", q.id)));
+  const c = $("lnCatSel").value, only = $("lnOnlyOpen").checked, mk = $("lnOnlyMarked").checked, X = LX();
+  return X.items().filter(q=>(c==="alle"||(q.cat||X.nocat())===c) && (!only||!X.known(q)) && (!mk||markIn(L.kind, q.id)));
 }
 function lnMarkBtn(){
-  const q = L.deck[L.i]; if(!q) return; const on = markIn("q", q.id), b = $("lnMark");
+  const q = L.deck[L.i]; if(!q) return; const on = markIn(L.kind, q.id), b = $("lnMark");
   b.setAttribute("aria-pressed", on); b.innerHTML = on ? "! Markiert" : "! Markieren <kbd>M</kbd>";
-  b.title = on ? "Entfernen kannst du die Markierung in der Fragenliste" : "Diese Frage mit ! markieren";
+  b.title = on ? "Entfernen kannst du die Markierung in der Liste" : "Mit ! markieren";
 }
-function lnMark(){ const q = L.deck[L.i]; if(!q || markIn("q", q.id)) return; setMarkIn("q", q.id, true); lnMarkBtn(); flash("Markiert. Entfernen kannst du das in der Liste."); }
+function lnMark(){ const q = L.deck[L.i]; if(!q || markIn(L.kind, q.id)) return; setMarkIn(L.kind, q.id, true); lnMarkBtn(); flash("Markiert. Entfernen kannst du das in der Liste."); }
 function lnSetupInfo(){
   const n = lnSelection().length;
-  $("lnSetupInfo").textContent = n ? `${n} ${n===1?"Frage":"Fragen"} im Stapel.` : "Für diese Auswahl gibt es keine Fragen.";
+  const T = LX().txt;
+  $("lnSetupInfo").textContent = n ? `${n} ${n===1?T.one:T.many} im Stapel.` : `Für diese Auswahl gibt es keine ${T.many}.`;
   $("lnStart").disabled = !n;
 }
-function openLearn(cat){
-  if(!questions.length){ qMsg("Leg zuerst ein paar Prüfungsfragen an.", true); return; }
+function openLearn(cat, kind){
+  L.kind = kind === "t" ? "t" : "q"; const X = LX(), T = X.txt, S = L.kind === "t" ? tState : qState;
+  if(!X.items().length){ L.kind === "t" ? flash(T.empty, true) : qMsg(T.empty, true); return; }
+  $("lnCatLbl").textContent = T.cat; $("lnOnlyOpenTxt").textContent = T.open; $("lnOnlyMarkedTxt").textContent = T.marked;
+  $("lnAutoTxt").textContent = T.auto; $("lnShowTxt").textContent = T.show; $("lnADiv").textContent = T.div;
   const sel = $("lnCatSel");
-  sel.innerHTML = `<option value="alle">Alle Kapitel</option>` + qCats().map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join("");
-  sel.value = typeof cat === "string" ? cat : qState.cat; $("lnOnlyOpen").checked = qState.onlyOpen; $("lnOnlyMarked").checked = qState.onlyMarked;
+  sel.innerHTML = `<option value="alle">${T.all}</option>` + X.cats().map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join("");
+  sel.value = typeof cat === "string" ? cat : S.cat; if(!sel.value) sel.value = "alle";
+  $("lnOnlyOpen").checked = !!S.onlyOpen; $("lnOnlyMarked").checked = !!S.onlyMarked;
   lnSetupInfo(); lnPanel("lnSetup");
   $("lnProg").textContent = ""; $("lnBarFill").style.width = "0";
   $("learn").hidden = false; document.body.style.overflow = "hidden";
   $("lnStart").focus();
 }
-function closeLearn(){ stopAll(); $("learn").hidden = true; document.body.style.overflow = ""; renderQ(); }
+function closeLearn(){ stopAll(); $("learn").hidden = true; document.body.style.overflow = ""; L.kind === "t" ? renderT() : renderQ(); }
 function startDeck(list){
   L.source = list.slice(); L.deck = $("lnShuffle").checked ? shuffle(list.slice()) : list.slice();
   L.i = 0; L.res = {}; lnPanel("lnRun"); showCard();
@@ -1891,22 +1927,23 @@ function startDeck(list){
 function showCard(){
   if(L.i >= L.deck.length) return finishLearn();
   const q = L.deck[L.i]; L.shown = false;
-  $("lnCat").textContent = q.cat || QNOCAT;
-  $("lnQ").innerHTML = sanitize(q.q_html); $("lnA").innerHTML = sanitize(q.a_html);
+  const X = LX();
+  $("lnCat").textContent = q.cat || X.nocat();
+  $("lnQ").innerHTML = X.front(q); $("lnA").innerHTML = X.back(q);
   $("lnAwrap").hidden = true; $("lnShow").hidden = false; $("lnRate").hidden = true;
   $("lnProg").textContent = `${L.i+1} / ${L.deck.length}`;
   $("lnBarFill").style.width = (L.i / L.deck.length * 100) + "%";
   $("lnPrev").disabled = L.i === 0;
   lnMarkBtn();
   stopAll();
-  if($("lnAuto").checked) readTexts([htmlToText(q.q_html)]);
+  if($("lnAuto").checked) readTexts([X.frontText(q)]);
   $("lnShow").focus();
 }
 function reveal(){ if(L.shown) return; L.shown = true; $("lnAwrap").hidden = false; $("lnShow").hidden = true; $("lnRate").hidden = false; $("lnYes").focus();
-  if($("lnAuto").checked) readTexts(["Antwort.", htmlToText(L.deck[L.i].a_html)]); }
+  if($("lnAuto").checked) readTexts(L.kind === "t" ? [LX().backText(L.deck[L.i])] : ["Antwort.", LX().backText(L.deck[L.i])]); }
 function rate(ok){
   const q = L.deck[L.i]; L.res[q.id] = ok;
-  if(!!q.known !== ok) setKnown(q, ok);
+  if(LX().known(q) !== ok) LX().setKnown(q, ok);
   L.i++; showCard();
 }
 function finishLearn(){
@@ -2354,9 +2391,10 @@ function renderT(){
     const items = list.filter(t=>(t.cat||TNOCAT)===c);
     const coll = !searching && isColl("t", c);
     const sec = document.createElement("section"); sec.className = "cat qcat";
-    sec.innerHTML = `<div class="cat-head"><button class="cat-toggle" type="button" aria-expanded="${!coll}" title="${coll?"Kategorie aufklappen":"Kategorie zuklappen"}"><span class="chev" aria-hidden="true"></span><h2></h2></button><span class="n">${items.length} ${items.length===1?"Karte":"Karten"}</span><button class="btn" type="button" data-add>+ Karte</button></div><div class="stones"></div>`;
+    sec.innerHTML = `<div class="cat-head"><button class="cat-toggle" type="button" aria-expanded="${!coll}" title="${coll?"Kategorie aufklappen":"Kategorie zuklappen"}"><span class="chev" aria-hidden="true"></span><h2></h2></button><span class="n">${items.length} ${items.length===1?"Karte":"Karten"}</span><span class="grp-btns"><button class="btn" type="button" data-add>+ Karte</button><button class="btn" type="button" data-tlearn>Lernen</button></span></div><div class="stones"></div>`;
     sec.querySelector("h2").textContent = c;
     sec.querySelector(".cat-toggle").onclick = ()=>{ if(searching) return; setColl("t", [c], !coll); renderT(); };
+    sec.querySelector("[data-tlearn]").onclick = ()=> openLearn(c, "t");
     sec.querySelector("[data-add]").onclick = ()=>{ $("tCat").value = c === TNOCAT ? "" : c; openTopicEditor(null); $("tCat").value = c === TNOCAT ? "" : c; };
     if(c !== TNOCAT){
       const key = "thema:" + c, ci = catImgs[key], head = sec.querySelector(".cat-head");
@@ -2423,6 +2461,7 @@ function renderT(){
   $("tOpenAll").disabled = !shown.length;
   $("tOpenAll").onclick = ()=>{ shown.forEach(t=> allOpen ? tState.open.delete(t.id) : tState.open.add(t.id)); renderT(); };
 }
+$("tLearn").onclick = ()=> openLearn(null, "t");
 $("tOnlyMarked").onchange = e=>{ tState.onlyMarked = e.target.checked; renderT(); };
 $("tQ").addEventListener("input", e=>{ tState.q = e.target.value; renderT(); });
 document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="visible" && session && tReady && !tState.editing) loadTopics(); });
@@ -2803,7 +2842,7 @@ function readQuestions(list){
 }
 $("readStop").onclick = ()=>{ stopAll(); document.querySelectorAll(".stone.reading").forEach(e=>e.classList.remove("reading")); };
 (function(){ const orig = stopAll; window.stopAll = stopAll = function(){ orig(); const rs = document.getElementById("readStop"); if(rs) rs.hidden = true; }; })();
-$("lnRead").onclick = ()=>{ const q = L.deck[L.i]; if(!q) return; readTexts(L.shown ? [htmlToText(q.q_html), "Antwort.", htmlToText(q.a_html)] : [htmlToText(q.q_html)]); };
+$("lnRead").onclick = ()=>{ const q = L.deck[L.i]; if(!q) return; const X = LX(); readTexts(L.shown ? [X.frontText(q)].concat(L.kind === "t" ? [] : ["Antwort."], [X.backText(q)]) : [X.frontText(q)]); };
 document.addEventListener("keydown", e=>{ if(!$("learn").hidden && !$("lnRun").hidden && (e.key==="v"||e.key==="V") && !e.target.matches("input,select,textarea")){ e.preventDefault(); $("lnRead").click(); } });
 document.addEventListener("keydown", e=>{ if(!$("learn").hidden && !$("lnRun").hidden && (e.key==="m"||e.key==="M") && !e.target.matches("input,select,textarea")){ e.preventDefault(); lnMark(); } });
 </script>
