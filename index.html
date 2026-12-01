@@ -1272,9 +1272,9 @@ function render(){
   ordered.forEach(cat=>{
     if(state.cat!=="alle" && state.cat!==cat) return;
     const grp = G[parents[cat]||""];
-    if(grp.sec && !grp.added){ out.appendChild(grp.sec); grp.added = true; }
     const items = words.filter(w=>(w.cat||NOCAT)===cat && (!state.onlyMarked || isMarked(w.id)) && (!q || norm(w.lat).includes(q) || norm(w.de).includes(q)));
     if(!items.length) return; shown += items.length;
+    if(grp.sec && !grp.added){ out.appendChild(grp.sec); grp.added = true; }
     const sec=document.createElement("section"); sec.className="cat";
     sec.innerHTML = `<div class="cat-head"><button class="cat-toggle" type="button"><span class="chev" aria-hidden="true"></span><h2></h2></button><span class="n">${items.length} ${items.length===1?"Begriff":"Begriffe"}</span><span class="grp-btns"><button class="btn" type="button" data-pkey="${esc("c:"+cat)}">${playIcon} Abspielen</button><button class="btn" type="button" data-vlearn>Lernen</button></span></div>`;
     sec.querySelector("h2").textContent = cat;
@@ -1361,7 +1361,7 @@ function render(){
     const anyOpen = !x.hidden && chaps.some(c=>!isColl("vok",c));
     const b = x.sec.querySelector("[data-gcoll]");
     b.textContent = anyOpen ? "Kapitel einklappen" : "Kapitel ausklappen";
-    b.hidden = !!q;
+    b.hidden = !!q || state.onlyMarked;
     b.onclick = ()=>{ if(anyOpen) setColl("vok", chaps, true); else { setColl("vok", chaps, false); setColl("vg", [g], false); } render(); };
   });
   if(!shown) out.innerHTML = state.onlyMarked && !state.q.trim() ? `<div class="empty"><b>Keine markierten Vokabeln</b>Tipp bei einer Vokabel auf das <b>!</b>, um sie zu markieren.</div>` : `<div class="empty"><b>Nichts gefunden</b>Kein Begriff passt zu „${esc(state.q)}“${state.onlyMarked?" unter den markierten":""}.</div>`;
