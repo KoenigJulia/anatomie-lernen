@@ -149,6 +149,7 @@ body{margin:0}
 .grp-head .grp-title{font-family:var(--f-display);font-size:clamp(22px,3.4vw,28px);font-weight:700;margin:0}
 .grp-head .n{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
 .grp-btns{margin-left:auto;display:inline-flex;gap:8px;flex-wrap:wrap}
+.grp-btns .btn{margin-left:0}
 .grp-head .btn{padding:6px 11px;font-size:12.5px}
 .grp-head.dragging{outline:2px dashed var(--accent);outline-offset:4px;border-radius:8px}
 .grp-thumb{width:88px;height:88px}
@@ -490,7 +491,7 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
       <input id="q" type="search" placeholder="Suchen (Latein oder Deutsch) …" aria-label="Begriffe suchen">
     </div>
     <button class="btn" id="hideDe" aria-pressed="false">Deutsch verdecken</button>
-    <button class="btn" id="vLearnBtn" type="button">🎓 Lernmodus</button>
+    <button class="btn" id="vLearnBtn" type="button">Lernmodus</button>
     <button class="btn" id="playAll">▶ Alle abspielen</button>
     <button class="btn" id="collAll" type="button" hidden>Alle einklappen</button>
     <button class="btn stop" id="stop" hidden>■ Stopp</button>
@@ -511,7 +512,7 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
         <option value="1">zügig</option>
       </select>
     </label>
-    <label><input type="checkbox" id="sayDe"> Deutsch mitsprechen</label>
+    <label>Vorlesen <select id="sayDe"><option value="">nur Latein</option><option value="ld">Latein → Deutsch</option><option value="dl">Deutsch → Latein</option></select></label>
     <span class="sp"></span>
     <label>Stimme <select id="voice"><option value="">automatisch</option></select></label>
     <p class="voice-warn" id="voiceWarn" hidden></p>
@@ -851,7 +852,8 @@ const local = {
   get(k,d){ try{ const v = localStorage.getItem("meinlat_"+k); return v===null? d : JSON.parse(v);}catch(e){ return d; } },
   set(k,v){ try{ localStorage.setItem("meinlat_"+k, JSON.stringify(v)); }catch(e){} }
 };
-const state = { q:"", cat:"alle", hide:false, mode:local.get("mode","med"), rate:local.get("rate","0.85"), sayDe:local.get("sayDe",false), say:local.get("say",{}) || {}, coll:(()=>{ const c=local.get("coll",null); return c && Array.isArray(c.vok) && Array.isArray(c.q) ? c : {vok:[],q:[]}; })(), voices:(()=>{ const v=local.get("voices",null); if(Array.isArray(v)) return v; const o=local.get("voice",""); return o?[o]:[]; })(), editing:null, confirmDel:null, parentEdit:null, claudeKey:"", claudeModel:"sonnet", vknown:{} };
+function sayOrder(v){ return v===true ? "ld" : (v==="ld"||v==="dl") ? v : ""; }
+const state = { q:"", cat:"alle", hide:false, mode:local.get("mode","med"), rate:local.get("rate","0.85"), sayDe:sayOrder(local.get("sayDe","")), say:local.get("say",{}) || {}, coll:(()=>{ const c=local.get("coll",null); return c && Array.isArray(c.vok) && Array.isArray(c.q) ? c : {vok:[],q:[]}; })(), voices:(()=>{ const v=local.get("voices",null); if(Array.isArray(v)) return v; const o=local.get("voice",""); return o?[o]:[]; })(), editing:null, confirmDel:null, parentEdit:null, claudeKey:"", claudeModel:"sonnet", vknown:{} };
 const $ = id => document.getElementById(id);
 const NOCAT = "Ohne Kapitel";
 let words = [];          // {id, lat, de, cat, created}
@@ -1210,7 +1212,7 @@ function render(){
     if(!g){ G[g] = {body:out, rows:[], hidden:false, nCats:0, nWords:0, loose:true}; return; }
     const gColl = !q && isColl("vg", g || "—");
     const gs = document.createElement("section"); gs.className = "vgroup";
-    gs.innerHTML = `<div class="grp-head"><button class="cat-toggle" type="button" aria-expanded="${!gColl}" title="${gColl?"Überkapitel aufklappen":"Überkapitel zuklappen"}"><span class="chev" aria-hidden="true"></span><h2 class="grp-title"></h2></button><span class="n"></span><span class="grp-btns"><button class="btn" type="button" data-gcoll>Kapitel einklappen</button><button class="btn" type="button" data-gplay data-pkey="${esc("g:"+g)}">${playIcon} Abspielen</button><button class="btn" type="button" data-glearn>🎓 Lernen</button></span></div><div class="grp-body"></div>`;
+    gs.innerHTML = `<div class="grp-head"><button class="cat-toggle" type="button" aria-expanded="${!gColl}" title="${gColl?"Überkapitel aufklappen":"Überkapitel zuklappen"}"><span class="chev" aria-hidden="true"></span><h2 class="grp-title"></h2></button><span class="n"></span><span class="grp-btns"><button class="btn" type="button" data-gcoll>Kapitel einklappen</button><button class="btn" type="button" data-gplay data-pkey="${esc("g:"+g)}">${playIcon} Abspielen</button><button class="btn" type="button" data-glearn>Lernen</button></span></div><div class="grp-body"></div>`;
     gs.querySelector(".grp-title").textContent = g || "Ohne Überkapitel";
     gs.querySelector(".cat-toggle").onclick = ()=>{ if(q) return; setColl("vg", [g || "—"], !gColl); render(); };
     const gh = gs.querySelector(".grp-head");
@@ -1248,7 +1250,7 @@ function render(){
     const items = words.filter(w=>(w.cat||NOCAT)===cat && (!q || norm(w.lat).includes(q) || norm(w.de).includes(q)));
     if(!items.length) return; shown += items.length;
     const sec=document.createElement("section"); sec.className="cat";
-    sec.innerHTML = `<div class="cat-head"><button class="cat-toggle" type="button"><span class="chev" aria-hidden="true"></span><h2></h2></button><span class="n">${items.length} ${items.length===1?"Begriff":"Begriffe"}</span><button class="btn" type="button" data-pkey="${esc("c:"+cat)}">${playIcon} Abspielen</button><button class="btn" type="button" data-vlearn>🎓 Lernen</button></div>`;
+    sec.innerHTML = `<div class="cat-head"><button class="cat-toggle" type="button"><span class="chev" aria-hidden="true"></span><h2></h2></button><span class="n">${items.length} ${items.length===1?"Begriff":"Begriffe"}</span><span class="grp-btns"><button class="btn" type="button" data-pkey="${esc("c:"+cat)}">${playIcon} Abspielen</button><button class="btn" type="button" data-vlearn>Lernen</button></span></div>`;
     sec.querySelector("h2").textContent = cat;
     const ci = catImgs[cat], head = sec.querySelector(".cat-head"), n = head.querySelector(".n");
     const tools = document.createElement("span"); tools.className = "cat-img-tools";
@@ -1458,23 +1460,26 @@ function playQueue(entries, key){
     if(i>=entries.length){ $("stop").hidden=true; setPlaying(null); return; }
     const e=entries[i++];
     if(e.el){ e.el.classList.add("playing"); if(entries.length>1 && e.el.offsetParent) e.el.scrollIntoView({block:"center",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"}); }
-    const vv=pickVoice(); const u=utter(e.say || customSay(e.l) || respell(e.l,state.mode,voiceLang(vv)),rate,vv);
-    u.onend=()=>{ if(id!==queueId) return;
-      if(state.sayDe && e.d){ const ud=utter(e.d.replace(/[„“]/g,""),Math.min(1,rate+0.1)); ud.onend=()=>setTimeout(next,450); ud.onerror=()=>setTimeout(next,200); synth.speak(ud); }
-      else setTimeout(next, entries.length>1?700:0); };
-    u.onerror=()=>setTimeout(next,200);
-    synth.speak(u);
+    const gap = entries.length>1 ? 700 : 0;
+    const sayLat = after=>{ const vv=pickVoice(); const u=utter(e.say || customSay(e.l) || respell(e.l,state.mode,voiceLang(vv)),rate,vv);
+      u.onend=()=>{ if(id===queueId) after(); }; u.onerror=()=>setTimeout(()=>{ if(id===queueId) after(); },200); synth.speak(u); };
+    const sayGer = after=>{ const ud=utter(e.d.replace(/[„“]/g,""),Math.min(1,rate+0.1),germanVoice());
+      ud.onend=()=>{ if(id===queueId) after(); }; ud.onerror=()=>setTimeout(()=>{ if(id===queueId) after(); },200); synth.speak(ud); };
+    const order = e.d ? state.sayDe : "";
+    if(order === "dl") sayGer(()=>setTimeout(()=>sayLat(()=>setTimeout(next,gap)),450));
+    else if(order === "ld") sayLat(()=>setTimeout(()=>sayGer(()=>setTimeout(next,gap)),450));
+    else sayLat(()=>setTimeout(next,gap));
   };
   next();
 }
 
 /* ---------- Bedienung ---------- */
 if(!synth) $("noTTS").hidden=false; else { loadVoices(); synth.onvoiceschanged=loadVoices; }
-$("mode").value=state.mode; $("rate").value=state.rate; $("sayDe").checked=state.sayDe;
+$("mode").value=state.mode; $("rate").value=state.rate; $("sayDe").value=state.sayDe;
 $("q").addEventListener("input",e=>{ state.q=e.target.value; render(); });
 $("mode").onchange=e=>{ state.mode=e.target.value; local.set("mode",state.mode); render(); $("inLat").dispatchEvent(new Event("input")); savePrefs(); };
 $("rate").onchange=e=>{ state.rate=e.target.value; local.set("rate",state.rate); savePrefs(); };
-$("sayDe").onchange=e=>{ state.sayDe=e.target.checked; local.set("sayDe",state.sayDe); savePrefs(); };
+$("sayDe").onchange=e=>{ state.sayDe=sayOrder(e.target.value); local.set("sayDe",state.sayDe); savePrefs(); };
 $("voice").onchange=e=>{
   const name = e.target.value;
   if(name){ state.voices = [name].concat(state.voices.filter(n=>voiceBase(n)!==voiceBase(name))).slice(0,6); }
@@ -1489,14 +1494,14 @@ function applyPrefs(d){
   if(Array.isArray(d.voices)){ state.voices = d.voices.filter(n=>n!=="eSpeak Latein"); local.set("voices", state.voices); if(state.voices.length !== d.voices.length) savePrefs(); }
   if(d.mode === "med" || d.mode === "klass"){ state.mode = d.mode; local.set("mode", d.mode); }
   if(d.rate){ state.rate = String(d.rate); local.set("rate", state.rate); }
-  if(typeof d.sayDe === "boolean"){ state.sayDe = d.sayDe; local.set("sayDe", d.sayDe); }
+  if("sayDe" in d){ state.sayDe = sayOrder(d.sayDe); local.set("sayDe", state.sayDe); }
   if(d.say && typeof d.say === "object"){ state.say = d.say; local.set("say", d.say); }
   if(typeof d.claudeKey === "string") state.claudeKey = d.claudeKey;
   if(d.claudeModel === "sonnet" || d.claudeModel === "haiku") state.claudeModel = d.claudeModel;
   if(typeof d.claudeWs === "string") state.claudeWs = d.claudeWs;
   if(d.vknown && typeof d.vknown === "object") state.vknown = d.vknown;
   if(d.coll && Array.isArray(d.coll.vok) && Array.isArray(d.coll.q)){ state.coll = d.coll; local.set("coll", d.coll); if(typeof renderQ === "function") renderQ(); }
-  $("mode").value = state.mode; $("rate").value = state.rate; $("sayDe").checked = state.sayDe;
+  $("mode").value = state.mode; $("rate").value = state.rate; $("sayDe").value = state.sayDe;
   loadVoices(); render();
 }
 async function loadPrefs(){
@@ -1761,7 +1766,7 @@ function renderQ(){
   const items = list.filter(q=>(q.cat||QNOCAT)===c);
   const coll = !searching && isColl("q", c);
   const sec = document.createElement("section"); sec.className = "cat qcat";
-  sec.innerHTML = `<div class="cat-head"><button class="cat-toggle" type="button" aria-expanded="${!coll}" title="${coll?"Kapitel aufklappen":"Kapitel zuklappen"}"><span class="chev" aria-hidden="true"></span><h2></h2></button><span class="n">${items.length} ${items.length===1?"Frage":"Fragen"} · ${items.filter(q=>q.known).length} gewusst</span><span class="grp-btns"><button class="btn" type="button" data-qplay>${playIcon} Abspielen</button><button class="btn" type="button" data-learn>🎓 Kapitel lernen</button></span></div><div class="stones"></div>`;
+  sec.innerHTML = `<div class="cat-head"><button class="cat-toggle" type="button" aria-expanded="${!coll}" title="${coll?"Kapitel aufklappen":"Kapitel zuklappen"}"><span class="chev" aria-hidden="true"></span><h2></h2></button><span class="n">${items.length} ${items.length===1?"Frage":"Fragen"} · ${items.filter(q=>q.known).length} gewusst</span><span class="grp-btns"><button class="btn" type="button" data-qplay>${playIcon} Abspielen</button><button class="btn" type="button" data-learn>Kapitel lernen</button></span></div><div class="stones"></div>`;
   sec.querySelector("h2").textContent = c;
   sec.querySelector(".cat-toggle").onclick = ()=>{ if(searching) return; setColl("q", [c], !coll); renderQ(); };
   sec.querySelector("[data-learn]").onclick = ()=> openLearn(c);
