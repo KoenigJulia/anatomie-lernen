@@ -2917,7 +2917,7 @@ Gib das Ergebnis über das Werkzeug „stichwoerter_speichern“ zurück. Falls 
 
 ` + items.map(it=>`### id: ${it.id}\nFrage: ${it.q}\nAntwort: ${it.a}`).join("\n\n");
   const res = await claudeCall({
-    model: aiModel(), max_tokens: 4000,
+    model: aiModel(), max_tokens: 16000,   // Claude denkt vorher nach, das braucht Platz
     tools:[{name:"stichwoerter_speichern", description:"Speichert die Stichwörter je Frage.",
       input_schema:{type:"object", properties:{items:{type:"array", items:{type:"object", properties:{id:{type:"string"}, keywords:{type:"array", items:{type:"string"}}}, required:["id","keywords"]}}}, required:["items"]}}],
     tool_choice:{type:"auto"},
@@ -2930,7 +2930,12 @@ Gib das Ergebnis über das Werkzeug „stichwoerter_speichern“ zurück. Falls 
     const a = txt.indexOf("["), b = txt.lastIndexOf("]");
     if(a >= 0 && b > a){ try{ const j = JSON.parse(txt.slice(a, b+1)); if(Array.isArray(j)) arr = j; }catch(e){} }
   }
-  if(!arr) throw new Error("Claude hat keine Stichwörter zurückgegeben. Versuche es nochmal.");
+  if(!arr && res.stop_reason === "max_tokens" && items.length > 1){
+    // Antwort zu lang geworden: Stapel halbieren und getrennt anfragen
+    const mid = Math.ceil(items.length / 2);
+    return Object.assign({}, await aiKeywords(items.slice(0, mid)), await aiKeywords(items.slice(mid)));
+  }
+  if(!arr) throw new Error(res.stop_reason === "max_tokens" ? "Die Antwort von Claude wurde zu lang und abgeschnitten. Versuche es mit weniger Fragen auf einmal." : "Claude hat keine Stichwörter zurückgegeben. Versuche es nochmal.");
   const out = {};
   arr.forEach(x=>{ if(!x || x.id == null) return; const k = Array.isArray(x.keywords) ? x.keywords : kwList(x.keywords); const s = k.map(v=>String(v).trim()).filter(Boolean).join(", "); if(s) out[String(x.id)] = s; });
   return out;
