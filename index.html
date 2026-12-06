@@ -274,6 +274,13 @@ body{margin:0}
 .st-cat{font-size:11.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
 .st-known{font:inherit;font-size:12px;font-weight:600;border-radius:999px;padding:3px 9px;border:1px solid var(--line);background:transparent;color:var(--muted);cursor:pointer;white-space:nowrap}
 .st-known.on{background:var(--accent-soft);color:var(--accent);border-color:transparent}
+.kwbar{border:1px solid var(--accent);background:var(--accent-soft);border-radius:12px;padding:12px 14px;margin:10px 0;display:flex;flex-direction:column;gap:10px}
+.kwbar-btns{display:flex;flex-wrap:wrap;gap:8px}
+.st-sel{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--accent);margin-right:auto;cursor:pointer}
+.st-sel input{width:18px;height:18px;accent-color:var(--accent)}
+.st-sel small{font-weight:400;color:var(--muted)}
+.stone.kwpicked{outline:2px solid var(--accent);outline-offset:-1px}
+#qKwAll[aria-pressed="true"]{background:var(--accent);color:#fff;border-color:var(--accent)}
 .kw{display:inline-block;padding:2px 9px;margin:2px 4px 2px 0;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:13px;font-weight:600}
 .kw-lbl{display:block;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
 .st-kw{border-top:1px dashed var(--line);padding:10px 14px;background:var(--bg)}
@@ -560,7 +567,7 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
     <button class="btn primary" type="button" id="qNew">+ Neue Frage</button>
     <button class="btn" type="button" id="qLearn">▶ Lernmodus starten</button>
     <button class="btn" type="button" id="qImport">Importieren (Excel / PDF)</button>
-    <button class="btn" type="button" id="qKwAll" title="Erzeugt mit KI Stichwörter für alle angezeigten Fragen, die noch keine haben">✨ Stichwörter erzeugen</button>
+    <button class="btn" type="button" id="qKwAll" title="Fragen auswählen und mit KI Stichwörter erzeugen">✨ Stichwörter erzeugen</button>
     <input type="file" id="qFile" accept=".xlsx,.xls,.ods,.csv,.pdf" hidden>
     <div class="menu-wrap">
       <button class="btn" type="button" id="qExportBtn" aria-haspopup="menu" aria-expanded="false">Exportieren ▾</button>
@@ -599,6 +606,17 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
   <div class="qcollbar" id="qCollBar" hidden>
     <button class="btn" id="qCollAll" type="button">Alle einklappen</button>
     <button class="btn" id="qAnsAll" type="button">Alle Antworten zeigen</button>
+  </div>
+  <div class="kwbar" id="qKwBar" hidden>
+    <div class="kwbar-txt"><b>Stichwörter mit KI erzeugen:</b> Hak die Fragen an, für die Stichwörter erstellt werden sollen. <span id="qKwInfo"></span></div>
+    <label class="chk"><input type="checkbox" id="qKwOnlyEmpty" checked> nur für Fragen erzeugen, die noch keine Stichwörter haben (vorhandene bleiben unverändert)</label>
+    <div class="kwbar-btns">
+      <button class="btn" type="button" id="qKwSelEmpty">Alle ohne Stichwörter</button>
+      <button class="btn" type="button" id="qKwSelAll">Alle angezeigten</button>
+      <button class="btn" type="button" id="qKwSelNone">Auswahl leeren</button>
+      <button class="btn primary" type="button" id="qKwGo" disabled>✨ Erzeugen</button>
+      <button class="btn" type="button" id="qKwCancel">Abbrechen</button>
+    </div>
   </div>
   <div class="chips" id="qChips" role="group" aria-label="Kapitel filtern"></div>
   <div id="qOut" class="qgroups"></div>
@@ -1657,6 +1675,7 @@ document.addEventListener("click", e=>{
 /* ================= Prüfungsfragen: Daten ================= */
 let QSEL = "id,cat,q_html,a_html,known,keywords,created_at";
 let kwOk = true;
+let kwSel = null;   // Set der ausgewählten Fragen, solange die Stichwort-Auswahl aktiv ist
 const KW_HINT = "Für Stichwörter fehlt noch eine Spalte in der Datenbank. Führe in Supabase die Datei stichwoerter-einrichten.sql aus (SQL Editor → New query → Run) und lade die Seite neu.";
 function kwList(s){ return String(s||"").split(/[,;\n]+/).map(x=>x.trim()).filter(Boolean); }
 function kwChips(s){ return kwList(s).map(k=>`<span class="kw">${esc(k)}</span>`).join(""); }
@@ -1837,16 +1856,17 @@ function renderQ(){
   const items = list.filter(q=>(q.cat||QNOCAT)===c);
   const coll = !searching && isColl("q", c);
   const sec = document.createElement("section"); sec.className = "cat qcat";
-  sec.innerHTML = `<div class="cat-head"><button class="cat-toggle" type="button" aria-expanded="${!coll}" title="${coll?"Kapitel aufklappen":"Kapitel zuklappen"}"><span class="chev" aria-hidden="true"></span><h2></h2></button><span class="n">${items.length} ${items.length===1?"Frage":"Fragen"} · ${items.filter(q=>q.known).length} gewusst</span><span class="grp-btns"><button class="btn" type="button" data-qplay>${playIcon} Abspielen</button><button class="btn" type="button" data-learn>Kapitel lernen</button></span></div><div class="stones"></div>`;
+  sec.innerHTML = `<div class="cat-head"><button class="cat-toggle" type="button" aria-expanded="${!coll}" title="${coll?"Kapitel aufklappen":"Kapitel zuklappen"}"><span class="chev" aria-hidden="true"></span><h2></h2></button><span class="n">${items.length} ${items.length===1?"Frage":"Fragen"} · ${items.filter(q=>q.known).length} gewusst</span><span class="grp-btns">${kwSel ? `<button class="btn" type="button" data-kwcat>${items.every(q=>kwSel.has(q.id)) ? "Kapitel abwählen" : "Kapitel auswählen"}</button>` : ""}<button class="btn" type="button" data-qplay>${playIcon} Abspielen</button><button class="btn" type="button" data-learn>Kapitel lernen</button></span></div><div class="stones"></div>`;
   sec.querySelector("h2").textContent = c;
   sec.querySelector(".cat-toggle").onclick = ()=>{ if(searching) return; setColl("q", [c], !coll); renderQ(); };
   sec.querySelector("[data-learn]").onclick = ()=> openLearn(c);
   sec.querySelector("[data-qplay]").onclick = ()=> readQuestions(items);
+  if(kwSel) sec.querySelector("[data-kwcat]").onclick = ()=>{ const all = items.every(q=>kwSel.has(q.id)); items.forEach(q=> all ? kwSel.delete(q.id) : kwSel.add(q.id)); renderQ(); kwBarUpdate(); };
   const box = sec.querySelector(".stones"); box.hidden = coll;
   items.forEach((q, qi)=>{
     const open = qState.open.has(q.id), confirming = qState.confirmDel === q.id;
-    const st = document.createElement("article"); const qm = markIn("q", q.id); st.className = "stone" + (q.known ? " known" : "") + (qm ? " marked" : "");
-    st.innerHTML = `<div class="st-head"><span class="st-cat"></span><button type="button" class="st-known${q.known?" on":""}" title="Als gewusst markieren">${q.known?"✓ gewusst":"offen"}</button></div>
+    const st = document.createElement("article"); const qm = markIn("q", q.id); st.className = "stone" + (q.known ? " known" : "") + (qm ? " marked" : "") + (kwSel && kwSel.has(q.id) ? " kwpicked" : "");
+    st.innerHTML = `<div class="st-head">${kwSel ? `<label class="st-sel"><input type="checkbox" data-kwpick ${kwSel.has(q.id)?"checked":""}> auswählen${q.keywords ? " <small>(hat schon Stichwörter)</small>" : ""}</label>` : ""}<span class="st-cat"></span><button type="button" class="st-known${q.known?" on":""}" title="Als gewusst markieren">${q.known?"✓ gewusst":"offen"}</button></div>
       <div class="st-q ql-editor rich"></div>
       ${q.keywords ? `<div class="st-kw" ${open?"":"hidden"}><span class="kw-lbl">Stichwörter</span>${kwChips(q.keywords)}</div>` : ""}
       <div class="st-a ql-editor rich" ${open?"":"hidden"}></div>
@@ -1865,6 +1885,7 @@ function renderQ(){
     st.querySelector(".st-read").onclick = ()=> readQuestions([q]);
     st.dataset.qid = q.id;
     st.querySelector(".st-known").onclick = ()=> setKnown(q, !q.known);
+    if(kwSel) st.querySelector("[data-kwpick]").onchange = e=>{ e.target.checked ? kwSel.add(q.id) : kwSel.delete(q.id); st.classList.toggle("kwpicked", e.target.checked); kwBarUpdate(); renderKwCatBtns(); };
     st.querySelectorAll("[data-a]").forEach(b=> b.onclick = async ()=>{
       const a = b.dataset.a;
       if(a==="mark"){ setMarkIn("q", q.id, !qm); renderQ(); return; }
@@ -2929,16 +2950,46 @@ $("qKwAi").onclick = async ()=>{
   }catch(e){ $("qEdMsg").textContent = aiErrorText(e); $("qEdMsg").className = "msg err"; }
   finally{ b.disabled = false; b.textContent = "✨ Aus Antwort erzeugen"; }
 };
-let kwConfirm = false, kwBusy = false;
-$("qKwAll").onclick = async ()=>{
+let kwBusy = false;
+function kwBarUpdate(){
+  const bar = $("qKwBar"); bar.hidden = !kwSel;
+  $("qKwAll").setAttribute("aria-pressed", !!kwSel);
+  if(!kwSel) return;
+  const ids = new Set(questions.map(q=>q.id));
+  [...kwSel].forEach(id=>{ if(!ids.has(id)) kwSel.delete(id); });
+  const only = $("qKwOnlyEmpty").checked;
+  const n = kwSel.size, withKw = questions.filter(q=>kwSel.has(q.id) && (q.keywords||"").trim()).length, go = only ? n - withKw : n;
+  $("qKwInfo").textContent = n ? `${n} ${n===1?"Frage":"Fragen"} ausgewählt` + (withKw ? (only ? `, davon ${withKw} mit Stichwörtern (werden übersprungen).` : `, davon ${withKw} mit Stichwörtern (werden ersetzt).`) : ".") : "Noch nichts ausgewählt.";
+  $("qKwGo").disabled = !go || kwBusy;
+  $("qKwGo").textContent = go ? `✨ Für ${go} ${go===1?"Frage":"Fragen"} erzeugen` : "✨ Erzeugen";
+}
+function renderKwCatBtns(){
+  document.querySelectorAll("#qOut [data-kwcat]").forEach(b=>{
+    const sec = b.closest("section"); const boxes = [...sec.querySelectorAll("[data-kwpick]")];
+    if(boxes.length) b.textContent = boxes.every(x=>x.checked) ? "Kapitel abwählen" : "Kapitel auswählen";
+  });
+}
+function kwSelMode(on){ kwSel = on ? new Set() : null; renderQ(); kwBarUpdate(); if(on) $("qKwBar").scrollIntoView({block:"nearest"}); }
+$("qKwAll").onclick = ()=>{
   if(kwBusy) return;
   if(!kwOk){ flash(KW_HINT, true); return; }
-  const todo = qFiltered().filter(q=>!(q.keywords||"").trim() && htmlToText(q.a_html).trim());
-  const b = $("qKwAll");
-  if(!todo.length){ flash("Alle angezeigten Fragen haben schon Stichwörter (oder keine Antwort)."); return; }
+  kwSelMode(!kwSel);
+};
+try{ const v = localStorage.getItem("kwOnlyEmpty"); if(v !== null) $("qKwOnlyEmpty").checked = v === "1"; }catch(e){}
+$("qKwOnlyEmpty").onchange = e=>{ try{ localStorage.setItem("kwOnlyEmpty", e.target.checked ? "1" : "0"); }catch(_){} kwBarUpdate(); };
+$("qKwCancel").onclick = ()=>{ if(!kwBusy) kwSelMode(false); };
+$("qKwSelAll").onclick = ()=>{ qFiltered().forEach(q=>kwSel.add(q.id)); renderQ(); kwBarUpdate(); };
+$("qKwSelEmpty").onclick = ()=>{ qFiltered().filter(q=>!(q.keywords||"").trim()).forEach(q=>kwSel.add(q.id)); renderQ(); kwBarUpdate(); };
+$("qKwSelNone").onclick = ()=>{ kwSel.clear(); renderQ(); kwBarUpdate(); };
+$("qKwGo").onclick = async ()=>{
+  if(kwBusy || !kwSel || !kwSel.size) return;
+  const only = $("qKwOnlyEmpty").checked;
+  const skipKw = only ? questions.filter(q=>kwSel.has(q.id) && (q.keywords||"").trim()).length : 0;
+  const todo = questions.filter(q=>kwSel.has(q.id) && htmlToText(q.a_html).trim() && !(only && (q.keywords||"").trim()));
+  const noAns = questions.filter(q=>kwSel.has(q.id) && !htmlToText(q.a_html).trim()).length;
+  if(!todo.length){ flash(skipKw ? "Alle ausgewählten Fragen haben schon Stichwörter. Entferne den Haken bei „nur für Fragen … ohne Stichwörter“, um sie zu ersetzen." : "Die ausgewählten Fragen haben keine Antwort, aus der Stichwörter entstehen könnten.", true); return; }
   if(needAiKey()) return;
-  if(!kwConfirm){ kwConfirm = true; b.textContent = `✨ Für ${todo.length} ${todo.length===1?"Frage":"Fragen"} erzeugen?`; b.classList.add("primary"); setTimeout(()=>{ if(kwConfirm && !kwBusy){ kwConfirm = false; b.textContent = "✨ Stichwörter erzeugen"; b.classList.remove("primary"); } }, 6000); return; }
-  kwConfirm = false; kwBusy = true; b.disabled = true; b.classList.remove("primary");
+  kwBusy = true; const b = $("qKwGo"); b.disabled = true;
   let done = 0, failed = "";
   try{
     for(let i=0; i<todo.length; i+=10){
@@ -2949,15 +3000,18 @@ $("qKwAll").onclick = async ()=>{
       catch(e){ failed = aiErrorText(e); break; }
       for(const q of part){
         const kw = r[String(q.id)]; if(!kw) continue;
-        try{ await saveQuestion({id:q.id, cat:q.cat||"", q_html:q.q_html, a_html:q.a_html, known:!!q.known, keywords:kw}); done++; }
+        try{ await saveQuestion({id:q.id, cat:q.cat||"", q_html:q.q_html, a_html:q.a_html, known:!!q.known, keywords:kw}); done++; kwSel.delete(q.id); }
         catch(e){ failed = writeError(e); break; }
       }
       if(failed) break;
-      renderQ();
+      renderQ(); kwBarUpdate();
     }
   } finally {
-    kwBusy = false; b.disabled = false; b.textContent = "✨ Stichwörter erzeugen"; renderQ();
-    flash(failed ? `${done} ${done===1?"Frage":"Fragen"} bekamen Stichwörter. Dann gab es ein Problem: ${failed}` : `Fertig: ${done} ${done===1?"Frage hat":"Fragen haben"} jetzt Stichwörter.`, !!failed);
+    kwBusy = false;
+    if(!failed) kwSel = null;
+    renderQ(); kwBarUpdate();
+    flash(failed ? `${done} ${done===1?"Frage bekam":"Fragen bekamen"} Stichwörter. Dann gab es ein Problem: ${failed} Die übrigen sind noch ausgewählt.`
+                 : `Fertig: ${done} ${done===1?"Frage hat":"Fragen haben"} jetzt Stichwörter.` + (skipKw ? ` ${skipKw} mit vorhandenen Stichwörtern unverändert.` : "") + (noAns ? ` ${noAns} ohne Antwort übersprungen.` : ""), !!failed);
   }
 };
 </script>
