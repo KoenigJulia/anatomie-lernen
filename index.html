@@ -995,7 +995,7 @@ async function bakeFile(){
   a.download = "index.html";
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
-  flash("index.html heruntergeladen. Jetzt bei Netlify über „Drop new files“ hochladen.");
+  flash("index.html heruntergeladen. Jetzt bei GitHub über „Add file → Upload files“ hochladen.");
 }
 function applySession(s){
   session = s;
@@ -2090,7 +2090,7 @@ function layoutPairs(lines){
     const block = lines.slice(s, end);
     const head = block[0];
     let qEnd = 1;
-    const isList = t=> /^[•●▪◦o\-–]\s/.test(t) || numRe.test(t);
+    const isList = t=> /^[•●▪◦‣⁃∙·■□▶►✓✔➢➤\uF000-\uF0FFo\-–]\s/.test(t) || numRe.test(t);
     const tight = k=> block[k].page === block[k-1].page && (block[k-1].y - block[k].y) <= Math.max(block[k-1].h || 11, 9) * 1.6;
     if(head.allBold){ while(qEnd < block.length && block[qEnd].allBold && !isList(block[qEnd].text) && tight(qEnd)) qEnd++; }
     else { while(qEnd < 3 && qEnd < block.length && !/\?\s*$/.test(block[qEnd-1].text) && !isList(block[qEnd].text)) qEnd++; if(!/\?\s*$/.test(block[qEnd-1].text)) qEnd = 1; }
@@ -2115,7 +2115,7 @@ function segHtml(segs){
 }
 function answerHtml(lines){
   if(!lines.length) return "";
-  const bulletRe = /^\s*([•●▪◦]|o(?=\s)|[-–](?=\s))\s*/;
+  const bulletRe = /^\s*([•●▪◦‣⁃∙·■□▶►✓✔➢➤\uF000-\uF0FF]|o(?=\s)|[-–](?=\s))\s*/;   // \uF0xx = Aufzählungszeichen aus Word (Symbol-Schrift)
   const baseX = Math.min(...lines.map(l=>l.x));
   const bx = lines.filter(l=>bulletRe.test(l.text)).map(l=>Math.round(l.x));
   const levels = [...new Set(bx)].sort((a,b)=>a-b);
