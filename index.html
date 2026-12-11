@@ -824,7 +824,7 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
     <div class="field"><label for="aiCat">Kategorie für die neuen Karten</label><input id="aiCat" list="tcats"></div>
     <div id="aiSetup" class="ai-setup">
       <div class="field"><label for="aiCount">Wie viele Karten?</label>
-        <select id="aiCount"><option value="auto">automatisch (so viele wie sinnvoll)</option><option value="5">etwa 5</option><option value="10" selected>etwa 10</option><option value="15">etwa 15</option><option value="20">etwa 20</option><option value="30">etwa 30</option></select></div>
+        <select id="aiCount"><option value="auto" selected>automatisch (so viele wie sinnvoll, ganzes PDF)</option><option value="5">etwa 5</option><option value="10">etwa 10</option><option value="20">etwa 20</option><option value="30">etwa 30</option><option value="50">etwa 50</option><option value="100">etwa 100</option></select></div>
       <div class="field"><label for="aiHint">Worauf soll die KI achten? <small class="opt">(optional)</small></label><textarea id="aiHint" rows="2" placeholder="z. B. Schwerpunkt auf Kontraindikationen, je Karte eine Tabelle mit Wirkung und Anwendung"></textarea></div>
     </div>
     <p class="hint" id="aiStatus" role="status"></p>
@@ -2642,42 +2642,119 @@ function aiErrorText(e){
 function fileToB64(file){
   return new Promise((res, rej)=>{ const r = new FileReader(); r.onload = ()=>res(String(r.result).split(",")[1]); r.onerror = ()=>rej(new Error("Die Datei konnte nicht gelesen werden.")); r.readAsDataURL(file); });
 }
+/* Claude mit Streaming: die Antwort kommt Stück für Stück, dadurch sind sehr lange Antworten möglich */
+async function claudeStream(body, onDelta, signal){
+  let res;
+  try{
+    res = await fetch(CLAUDE_URL, {method:"POST", signal, headers:{
+      "content-type":"application/json", "x-api-key": aiKey(), "anthropic-version":"2023-06-01",
+      "anthropic-dangerous-direct-browser-access":"true",
+      ...((state.claudeWs||"").trim() ? {"anthropic-workspace-id": state.claudeWs.trim()} : {})
+    }, body: JSON.stringify({...body, stream:true})});
+  }catch(e){ if(e && e.name === "AbortError") throw e; throw new Error("Claude ist nicht erreichbar. Prüfe deine Internetverbindung (oder ob ein Werbeblocker die Verbindung sperrt)."); }
+  if(!res.ok){ let data = null; try{ data = await res.json(); }catch(e){} const e = new Error((data && data.error && data.error.message) || ("Fehler " + res.status)); e.status = res.status; throw e; }
+  const msg = {content:[], stop_reason:null, usage:{}};
+  const reader = res.body.getReader(), dec = new TextDecoder(); let buf = "";
+  const handle = ev=>{
+    if(ev.type === "message_start" && ev.message){ msg.usage = ev.message.usage || {}; }
+    else if(ev.type === "content_block_start"){ const b = {...ev.content_block}; if(b.type === "tool_use") b._json = ""; if(b.type === "text") b.text = b.text || ""; msg.content[ev.index] = b; }
+    else if(ev.type === "content_block_delta"){
+      const b = msg.content[ev.index]; if(!b) return;
+      if(ev.delta.type === "input_json_delta"){ b._json += ev.delta.partial_json || ""; onDelta && onDelta(b); }
+      else if(ev.delta.type === "text_delta"){ b.text += ev.delta.text || ""; onDelta && onDelta(b); }
+    }
+    else if(ev.type === "message_delta"){ if(ev.delta && ev.delta.stop_reason) msg.stop_reason = ev.delta.stop_reason; if(ev.usage) Object.assign(msg.usage, ev.usage); }
+    else if(ev.type === "error"){ const e = new Error((ev.error && ev.error.message) || "Fehler bei Claude"); e.status = ev.error && ev.error.type === "overloaded_error" ? 529 : 500; throw e; }
+  };
+  for(;;){
+    const {value, done} = await reader.read(); if(done) break;
+    buf += dec.decode(value, {stream:true});
+    let i;
+    while((i = buf.indexOf("\n\n")) >= 0){
+      const chunk = buf.slice(0, i); buf = buf.slice(i+2);
+      const line = chunk.split("\n").find(l=>l.startsWith("data:")); if(!line) continue;
+      let ev; try{ ev = JSON.parse(line.slice(5).trim()); }catch(e){ continue; }
+      handle(ev);
+    }
+  }
+  msg.content.forEach(b=>{ if(b && b.type === "tool_use"){ try{ b.input = JSON.parse(b._json || "{}"); }catch(e){ b.input = null; } } });
+  return msg;
+}
+/* Liest aus (auch abgeschnittenem) JSON alle vollständigen Karten-Objekte im Feld "cards" */
+function completeCards(json){
+  const out = []; if(!json) return out;
+  const k = json.indexOf('"cards"'); if(k < 0) return out;
+  let i = json.indexOf("[", k); if(i < 0) return out;
+  let depth = 0, inStr = false, esc = false, start = -1;
+  for(i = i+1; i < json.length; i++){
+    const ch = json[i];
+    if(inStr){ if(esc) esc = false; else if(ch === "\\") esc = true; else if(ch === '"') inStr = false; continue; }
+    if(ch === '"'){ inStr = true; continue; }
+    if(ch === "{"){ if(depth === 0) start = i; depth++; }
+    else if(ch === "}"){ depth--; if(depth === 0 && start >= 0){ try{ out.push(JSON.parse(json.slice(start, i+1))); }catch(e){} start = -1; } }
+    else if(ch === "]" && depth === 0) break;
+  }
+  return out;
+}
+let aiAbort = null;
 async function aiCardsFromPdf(file, count, hint, onStep){
-  if(file.size > 30*1024*1024) throw new Error("Das PDF ist größer als 30 MB. Teile es bitte auf.");
-  const many = count === "auto" ? "so viele Karten, wie inhaltlich sinnvoll sind (höchstens 30)" : `etwa ${count} Karten`;
-  const prompt = `Erstelle aus dem angehängten Dokument Lernkarten (Themenkarten) zum Lernen und Wiederholen.
-Erstelle ${many}. Jede Karte behandelt ein klar abgegrenztes Thema aus dem Dokument.
-- "title": kurzer, prägnanter Titel (höchstens 8 Wörter).
+  if(file.size > 90*1024*1024) throw new Error("Das PDF ist größer als 90 MB. Teile es bitte auf.");
+  const many = count === "auto" ? "so viele Karten, wie inhaltlich sinnvoll sind, ohne Obergrenze, sodass der ganze Inhalt des Dokuments abgedeckt ist" : `insgesamt etwa ${count} Karten`;
+  const rules = `- "title": kurzer, prägnanter Titel (höchstens 8 Wörter).
 - "body_html": die wichtigsten Inhalte zu diesem Thema als HTML. Verwende ausschließlich diese Tags: p, strong, em, u, ul, ol, li, br, table, tr, th, td.
   Nutze Aufzählungen für Merkmale und Schritte, und Tabellen dort, wo etwas verglichen oder übersichtlich gegenübergestellt wird (erste Zeile = Kopfzeile). Fachbegriffe fett.
 - Nur Inhalte aus dem Dokument verwenden, nichts erfinden. Fachlich korrekt bleiben. Sprache: Deutsch.${hint ? "\nZusätzlicher Wunsch der Nutzerin: " + hint : ""}
-Gib die Karten ausschließlich über das Werkzeug „lernkarten_speichern“ zurück. Falls du das Werkzeug nicht nutzen kannst, antworte stattdessen nur mit einem JSON-Array der Form [{"title": "...", "body_html": "..."}] ohne weiteren Text.`;
+Gib die Karten ausschließlich über das Werkzeug „lernkarten_speichern“ zurück.`;
+  const first = `Erstelle aus dem angehängten Dokument Lernkarten (Themenkarten) zum Lernen und Wiederholen.
+Erstelle ${many}. Jede Karte behandelt ein klar abgegrenztes Thema aus dem Dokument. Geh das Dokument der Reihe nach von Anfang bis Ende durch.
+${rules}`;
+  const more = done=> `Du erstellst aus dem angehängten Dokument Lernkarten. Diese ${done.length} Karten gibt es schon (nicht wiederholen):
+${done.map((c,i)=>(i+1)+". "+c.title).join("\n")}
+
+Mach genau dort weiter, wo die letzte Karte aufgehört hat, und erstelle Karten für den restlichen Inhalt des Dokuments, der Reihe nach bis zum Ende.${count === "auto" ? "" : ` Ziel sind insgesamt etwa ${count} Karten.`}
+Ist der ganze Inhalt schon abgedeckt, rufe das Werkzeug mit einer leeren Liste auf.
+${rules}`;
   onStep && onStep("Lese das PDF …");
   const data64 = await fileToB64(file);
-  const body = {
-    model: aiModel(), max_tokens: 16000,
-    tools:[{name:"lernkarten_speichern", description:"Speichert die erstellten Lernkarten.",
-      input_schema:{type:"object", properties:{cards:{type:"array", items:{type:"object", properties:{title:{type:"string"}, body_html:{type:"string"}}, required:["title","body_html"]}}}, required:["cards"]}}],
-    tool_choice:{type:"auto"},
-    messages:[{role:"user", content:[
-      {type:"document", source:{type:"base64", media_type:"application/pdf", data:data64}},
-      {type:"text", text:prompt}
-    ]}]
-  };
-  onStep && onStep(`Claude liest das PDF und erstellt Karten … (${state.claudeModel === "haiku" ? "Haiku" : "Sonnet"}, das kann 1–2 Minuten dauern)`);
-  const res = await claudeCall(body);
-  const tu = (res.content || []).find(c=>c.type === "tool_use" && c.input);
-  let cards = tu && Array.isArray(tu.input.cards) ? tu.input.cards : null;
-  if(!cards){
-    const txt = (res.content || []).filter(c=>c.type === "text").map(c=>c.text).join("\n");
-    const a = txt.indexOf("["), b = txt.lastIndexOf("]");
-    if(a >= 0 && b > a){ try{ const arr = JSON.parse(txt.slice(a, b+1)); if(Array.isArray(arr)) cards = arr; }catch(e){} }
+  const tool = {name:"lernkarten_speichern", description:"Speichert die erstellten Lernkarten.",
+    input_schema:{type:"object", properties:{cards:{type:"array", items:{type:"object", properties:{title:{type:"string"}, body_html:{type:"string"}}, required:["title","body_html"]}}}, required:["cards"]}};
+  const doc = {type:"document", source:{type:"base64", media_type:"application/pdf", data:data64}, cache_control:{type:"ephemeral"}};
+  const cards = [], seen = new Set();
+  const model = state.claudeModel === "haiku" ? "Haiku" : "Sonnet";
+  aiAbort = new AbortController();
+  for(let round = 1; round <= 40; round++){
+    const base = cards.length;
+    onStep && onStep(`Claude liest das PDF und erstellt Karten … (${model}${round > 1 ? ", Durchgang " + round : ""}, bisher ${base} Karten). Das kann einige Minuten dauern, lass die Seite offen.`);
+    let res;
+    try{
+      res = await claudeStream({
+        model: aiModel(), max_tokens: 64000,
+        tools:[tool], tool_choice:{type:"auto"},
+        messages:[{role:"user", content:[doc, {type:"text", text: round === 1 ? first : more(cards)}]}]
+      }, b=>{ if(b.type === "tool_use"){ const n = completeCards(b._json).length; onStep && onStep(`Claude erstellt Karten … (${model}${round > 1 ? ", Durchgang " + round : ""}): ${base + n} Karten bisher. Lass die Seite offen.`); } }, aiAbort.signal);
+    }catch(e){
+      if(cards.length && !(e && e.name === "AbortError")){ cards.partial = aiErrorText(e); break; }   // Bisheriges behalten
+      throw (e && e.name === "AbortError") ? new Error("Abgebrochen.") : e;
+    }
+    if(res.usage) console.info("Claude-Verbrauch Durchgang " + round + ":", res.usage);
+    const tu = res.content.find(c=>c && c.type === "tool_use");
+    let got = tu ? (tu.input && Array.isArray(tu.input.cards) ? tu.input.cards : completeCards(tu._json)) : null;
+    if(!got){
+      const txt = res.content.filter(c=>c && c.type === "text").map(c=>c.text).join("\n");
+      const a = txt.indexOf("["), b = txt.lastIndexOf("]");
+      if(a >= 0 && b > a){ try{ const arr = JSON.parse(txt.slice(a, b+1)); if(Array.isArray(arr)) got = arr; }catch(e){} }
+    }
+    got = (got || []).filter(c=>c && c.title && !seen.has(String(c.title).trim().toLowerCase()));
+    got.forEach(c=>{ seen.add(String(c.title).trim().toLowerCase()); cards.push(c); });
+    if(res.stop_reason !== "max_tokens") break;          // fertig: Claude hat von sich aus aufgehört
+    if(!got.length && round > 1) break;                  // nichts Neues mehr
+    if(count !== "auto" && cards.length >= +count) break;
   }
-  if(!cards){
-    throw new Error(res.stop_reason === "max_tokens" ? "Die Antwort war zu lang. Wähle weniger Karten oder ein kürzeres PDF." : "Claude hat keine Karten geliefert. Bitte nochmal versuchen.");
-  }
-  if(res.usage) console.info("Claude-Verbrauch:", res.usage);
-  return cards.filter(c=>c && c.title).map(c=>({title:String(c.title).trim(), html: toQuillHtml(String(c.body_html||""))}));
+  aiAbort = null;
+  if(!cards.length) throw new Error("Claude hat keine Karten geliefert. Bitte nochmal versuchen.");
+  const out = cards.map(c=>({title:String(c.title).trim(), html: toQuillHtml(String(c.body_html||""))}));
+  if(cards.partial) out.partial = cards.partial;
+  return out;
 }
 function toQuillHtml(html){
   const d = document.createElement("div");
@@ -2760,14 +2837,16 @@ $("tAiFile").onchange = e=>{
   $("aiSetup").hidden = false; $("aiResult").hidden = true; $("aiOk").hidden = true; $("aiGo").hidden = false; $("aiGo").disabled = false;
   $("aiPdfDlg").hidden = false;
 };
-$("aiPdfCancel").onclick = ()=>{ $("aiPdfDlg").hidden = true; aiFile = null; };
+$("aiPdfCancel").onclick = ()=>{ if(aiAbort){ aiAbort.abort(); aiAbort = null; } $("aiPdfDlg").hidden = true; aiFile = null; };
 $("aiGo").onclick = async ()=>{
   if(!aiFile) return;
   $("aiGo").disabled = true; $("aiStatus").className = "hint ai-busy";
   try{
-    aiCards = (await aiCardsFromPdf(aiFile, $("aiCount").value, $("aiHint").value.trim(), t=>{ $("aiStatus").textContent = t; })).map(c=>({...c, on:true}));
+    const got = await aiCardsFromPdf(aiFile, $("aiCount").value, $("aiHint").value.trim(), t=>{ $("aiStatus").textContent = t; });
+    aiCards = got.map(c=>({...c, on:true}));
     if(!aiCards.length) throw new Error("Die KI hat keine Karten erstellt. Versuch es mit einem anderen Hinweis oder PDF.");
-    $("aiStatus").className = "hint"; $("aiStatus").textContent = `${aiCards.length} Karten vorgeschlagen. Prüfe sie und entferne den Haken bei allem, was du nicht brauchst. Bearbeiten kannst du sie danach jederzeit.`;
+    $("aiStatus").className = got.partial ? "msg err" : "hint";
+    $("aiStatus").textContent = (got.partial ? `Claude wurde unterbrochen (${got.partial}). Die bis dahin erstellten Karten siehst du unten. ` : "") + `${aiCards.length} Karten vorgeschlagen. Prüfe sie und entferne den Haken bei allem, was du nicht brauchst. Bearbeiten kannst du sie danach jederzeit.`;
     $("aiSetup").hidden = true; renderAiCards(); $("aiResult").hidden = false; $("aiGo").hidden = true; $("aiOk").hidden = false;
   }catch(e){ $("aiStatus").className = "msg err"; $("aiStatus").textContent = aiErrorText(e); $("aiGo").disabled = false; }
 };
