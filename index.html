@@ -124,7 +124,7 @@ section.cat{margin-top:26px}
 .icon:hover{border-color:var(--line);color:var(--ink)}
 .icon.del:hover{color:var(--mark)}
 .confirm{font:inherit;font-size:12px;font-weight:600;padding:5px 9px;border-radius:6px;border:1px solid var(--mark);background:var(--mark);color:var(--surface);cursor:pointer;white-space:nowrap}
-.edit-row{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,.8fr) auto;gap:8px;padding:10px;border-top:1px solid var(--line);background:var(--accent-soft)}
+.edit-row{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,.8fr) minmax(0,.8fr) auto;gap:8px;padding:10px;border-top:1px solid var(--line);background:var(--accent-soft)}
 .edit-row:first-child{border-top:0}
 .edit-row input{font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);min-width:0;width:100%}
 .edit-row .acts{gap:6px}
@@ -1431,11 +1431,11 @@ function render(){
 }
 function editRow(w){
   const r=document.createElement("form"); r.className="edit-row";
-  r.innerHTML = `<input id="ed-lat-${esc(w.id)}" aria-label="Latein"><input id="ed-de-${esc(w.id)}" aria-label="Deutsch"><input id="ed-cat-${esc(w.id)}" aria-label="Kapitel" list="cats" placeholder="Kapitel">
+  r.innerHTML = `<input id="ed-lat-${esc(w.id)}" aria-label="Latein"><input id="ed-de-${esc(w.id)}" aria-label="Deutsch"><input id="ed-cat-${esc(w.id)}" aria-label="Kapitel" list="cats" placeholder="Kapitel"><input id="ed-grp-${esc(w.id)}" aria-label="Überkapitel" list="vgroups" placeholder="Überkapitel (optional)" title="Überkapitel – leer lassen für ein Kapitel ohne Überkapitel">
     <div class="acts"><button class="btn" type="button" data-a="hear" aria-label="Anhören">▶</button><button class="btn primary" type="submit">Speichern</button><button class="btn" type="button" data-a="x">Abbrechen</button></div>
     <span class="live-ph"></span>
     <label class="say-row"><span>Eigene Aussprache <small>(optional, wird statt der automatischen vorgelesen)</small></span><input class="say-in" placeholder="z. B. Kok-zi-gis"></label>`;
-  const [il,id,ic]=r.querySelectorAll("input"); il.value=w.lat; id.value=w.de; ic.value=catLabel(w.cat||"");
+  const [il,id,ic,iu]=r.querySelectorAll("input"); il.value=w.lat; id.value=w.de; ic.value=catLabel(w.cat||""); iu.value=parents[w.cat||""]||"";
   let newFile = null, removed = false;
   livePh(il, r.querySelector(".live-ph"));
   const sayIn = r.querySelector(".say-in"); sayIn.value = customSay(w.lat);
@@ -1446,8 +1446,9 @@ function editRow(w){
   r.querySelector("[data-a=x]").onclick=()=>{ state.editing=null; render(); };
   r.addEventListener("submit", async e=>{
     e.preventDefault();
-    const cv = ic.value.trim();
-    const patch={lat:il.value.trim(), de:id.value.trim(), cat: cv === catLabel(w.cat||"") ? (w.cat||"") : resolveCat(cv, "")};
+    const cv = ic.value.trim(), gv = iu.value.trim();
+    const same = cv === catLabel(w.cat||"") && gv === (parents[w.cat||""]||"");
+    const patch={lat:il.value.trim(), de:id.value.trim(), cat: same ? (w.cat||"") : resolveCat(cv, gv, true)};
     if(!patch.lat||!patch.de){ flash("Latein und Deutsch dürfen nicht leer sein.",true); return; }
     const oldImg = w.img; let upl = "";
     try{
@@ -1455,6 +1456,7 @@ function editRow(w){
       else if(removed && oldImg) patch.img = "";
       state.editing=null;
       await updateWord(w.id, patch);
+      if(!same && gv && patch.cat && parentOk && parents[patch.cat] !== gv){ await setParent(patch.cat, gv); render(); }
       const sv = sayIn.value.trim(), oldKey = sayKey(w.lat), newKey = sayKey(patch.lat);
       const before = JSON.stringify(state.say);
       delete state.say[oldKey]; if(sv) state.say[newKey] = sv; else delete state.say[newKey];
