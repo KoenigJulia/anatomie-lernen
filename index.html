@@ -1769,6 +1769,8 @@ function sanitize(html){
 function htmlToText(html){
   const d = document.createElement("div");
   d.innerHTML = sanitize(html).replace(/<li[^>]*>/gi, "$&• ").replace(/<\/(p|h[1-6]|li|blockquote|div)>/gi, "$&\n").replace(/<br\s*\/?>/gi, "\n");
+  d.querySelectorAll("sup").forEach(s=>{ s.textContent = " hoch " + s.textContent; });
+  d.querySelectorAll("tr").forEach(tr=>{ const cells = [...tr.children].filter(c=>c.textContent.trim()); cells.forEach((c,i)=>{ c.append(i < cells.length-1 ? ", " : "\n"); }); });
   return d.textContent.replace(/ /g," ").replace(/\n{3,}/g,"\n\n").trim();
 }
 function textToHtml(t){
@@ -3026,28 +3028,56 @@ document.addEventListener("keydown", e=>{
 });
 
 /* ================= Vorlesen von Prüfungsfragen ================= */
-function germanVoice(){ const de = voices.filter(isDe); return de.find(v=>/de-AT/i.test(v.lang) && v.localService) || de.find(v=>v.localService) || de[0] || null; }
+/* Vorlesen: möglichst natürliche deutsche Stimme */
+function voiceScore(v){
+  let s = 0;
+  if(/premium|enhanced|erweitert|natural|neural|online/i.test(v.name)) s += 4;   // hochwertige Stimmen
+  if(/google/i.test(v.name)) s += 2;
+  if(/compact|kompakt|espeak/i.test(v.name)) s -= 4;
+  if(/de-DE/i.test(v.lang)) s += 1;
+  return s;
+}
+function germanVoice(){
+  const sel = preferredVoice(); if(sel && isDe(sel)) return sel;     // die unter „Stimme“ ausdrücklich gewählte deutsche Stimme
+  const de = voices.filter(isDe).slice().sort((a,b)=>voiceScore(b)-voiceScore(a));
+  return de[0] || null;
+}
+const SPEAK_FIX = [
+  [/\bz\.\s?B\./g,"zum Beispiel"],[/\bbzw\./g,"beziehungsweise"],[/\bd\.\s?h\./g,"das heißt"],[/\bu\.\s?a\./g,"unter anderem"],
+  [/\busw\./g,"und so weiter"],[/\bca\./g,"circa"],[/\bevtl\./g,"eventuell"],[/\bggf\./g,"gegebenenfalls"],[/\bvgl\./g,"vergleiche"],
+  [/\bAbb\.\s?/g,"Abbildung "],[/\bNr\.\s?/g,"Nummer "],[/\bmind\./g,"mindestens"],[/\binkl\./g,"inklusive"],
+  [/(\d)\s?µm\b/g,"$1 Mikrometer"],[/(\d)\s?μm\b/g,"$1 Mikrometer"],[/(\d)\s?nm\b/g,"$1 Nanometer"],[/(\d)\s?mm\b/g,"$1 Millimeter"],[/(\d)\s?cm\b/g,"$1 Zentimeter"],
+  [/(\d)\s?°C/g,"$1 Grad"],[/(\d)\s?%/g,"$1 Prozent"],[/(\d)\s?[x×]\s?(\d)/g,"$1 mal $2"],[/\bcm\b/g,"Zentimeter"],[/(\d)\s?m\b/g,"$1 Meter"],
+  [/(\d)\s?[–-]\s?(\d)/g,"$1 bis $2"],
+  [/\s*(→|⇒|->|=>)\s*/g,", "],[/\s*(←|↔)\s*/g,", "],[/\s+[–—]\s+/g,", "],[/(\w)\/(\w)/g,"$1 oder $2"],
+  [/\s=\s(ist\s)?/g," ist "],[/[„“"»«]/g,""],[/\s*\+\s*/g," und "]
+];
+function speakPrep(text){ let t = String(text||""); SPEAK_FIX.forEach(([re, r])=>{ t = t.replace(re, r); }); return t; }
 function speechChunks(text){
-  const t = String(text||"").replace(/[•▪◦]/g," ").replace(/\s*\n+\s*/g,". ").replace(/\.\s*\./g,".").replace(/\s+/g," ").trim();
+  // Zeilen ohne Satzzeichen bekommen einen Punkt (kurze Pause), sonst wird zusammenhängend gelesen
+  const t = speakPrep(String(text||"").replace(/[•▪◦]/g," "))
+    .split(/\n+/).map(s=>s.trim()).filter(Boolean)
+    .map(s=> /[.!?:;,]$/.test(s) ? s : s + ".").join(" ")
+    .replace(/\s\/\s/g,", ").replace(/([?!.:])\s*,/g,"$1").replace(/,\s*\./g,".").replace(/\.\s*\./g,".").replace(/\s+/g," ").trim();
   if(!t) return [];
-  const parts = t.match(/[^.!?;:]+[.!?;:]*/g) || [t];
+  const parts = t.match(/[^.!?]+[.!?]*/g) || [t];
   const out = []; let cur = "";
-  parts.forEach(p=>{ p = p.trim(); if(!p) return; if((cur + " " + p).length > 220 && cur){ out.push(cur); cur = p; } else cur = cur ? cur + " " + p : p; });
+  parts.forEach(p=>{ p = p.trim(); if(!p) return; if((cur + " " + p).length > 320 && cur){ out.push(cur); cur = p; } else cur = cur ? cur + " " + p : p; });
   if(cur) out.push(cur);
-  return out.flatMap(c=> c.length <= 260 ? [c] : c.match(/.{1,240}(\s|$)/g).map(s=>s.trim()));
+  return out.flatMap(c=> c.length <= 360 ? [c] : c.match(/.{1,320}(\s|$)/g).map(s=>s.trim()));
 }
 function readTexts(texts, onDone, onStart){
   if(!synth){ flash("Dein Browser stellt keine Sprachausgabe bereit.", true); return; }
   stopAll();
   const id = queueId, chunks = texts.flatMap(speechChunks);
-  const rate = Math.min(1.1, parseFloat(state.rate) + 0.15), v = germanVoice();
+  const rate = Math.max(0.95, Math.min(1.1, parseFloat(state.rate) + 0.15)), v = germanVoice();
   let i = 0;
   $("readStop").textContent = "■ Vorlesen stoppen"; $("readStop").hidden = false;
   const next = ()=>{
     if(id !== queueId) return;
     if(i >= chunks.length){ $("readStop").hidden = true; onDone && onDone(); return; }
     const u = utter(chunks[i++], rate, v);
-    u.onend = ()=> setTimeout(next, 120); u.onerror = ()=> setTimeout(next, 120);
+    u.onend = ()=> setTimeout(next, 30); u.onerror = ()=> setTimeout(next, 30);
     synth.speak(u);
   };
   onStart && onStart();
