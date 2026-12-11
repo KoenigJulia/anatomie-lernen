@@ -274,6 +274,14 @@ body{margin:0}
 .st-cat{font-size:11.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
 .st-known{font:inherit;font-size:12px;font-weight:600;border-radius:999px;padding:3px 9px;border:1px solid var(--line);background:transparent;color:var(--muted);cursor:pointer;white-space:nowrap}
 .st-known.on{background:var(--accent-soft);color:var(--accent);border-color:transparent}
+.qeditor.inline-edit{margin:0 0 12px;border:2px solid var(--accent);box-shadow:0 6px 24px rgba(0,0,0,.08)}
+.icon.ord{font-size:12px;color:var(--accent)}
+.icon.ord:disabled{opacity:.25;cursor:default}
+.stone.arranging{cursor:grab}
+.stone.dragging-card{opacity:.45}
+.stone.drop-before{box-shadow:0 -3px 0 var(--accent)}
+.stone.drop-after{box-shadow:0 3px 0 var(--accent)}
+#qArrange[aria-pressed="true"],#tArrange[aria-pressed="true"]{background:var(--accent);color:#fff;border-color:var(--accent)}
 .kwbar{border:1px solid var(--accent);background:var(--accent-soft);border-radius:12px;padding:12px 14px;margin:10px 0;display:flex;flex-direction:column;gap:10px}
 .kwbar-btns{display:flex;flex-wrap:wrap;gap:8px}
 .st-sel{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--accent);margin-right:auto;cursor:pointer}
@@ -567,6 +575,7 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
     <button class="btn primary" type="button" id="qNew">+ Neue Frage</button>
     <button class="btn" type="button" id="qLearn">▶ Lernmodus starten</button>
     <button class="btn" type="button" id="qImport">Importieren (Excel / PDF)</button>
+    <button class="btn" type="button" id="qArrange" aria-pressed="false" title="Reihenfolge der Fragen selbst festlegen">⇅ Anordnen</button>
     <button class="btn" type="button" id="qKwAll" title="Fragen auswählen und mit KI Stichwörter erzeugen">✨ Stichwörter erzeugen</button>
     <input type="file" id="qFile" accept=".xlsx,.xls,.ods,.csv,.pdf" hidden>
     <div class="menu-wrap">
@@ -630,7 +639,7 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
   <p class="lede">Halte Wissen zu einzelnen Themen auf Karten fest, mit Titel und frei formatierbarem Inhalt, geordnet nach Kategorien.</p>
 </div></header>
 <div class="wrap">
-  <div class="qtools"><button class="btn primary" type="button" id="tNew">+ Neue Karte</button><button class="btn" type="button" id="tLearn">▶ Lernmodus starten</button><button class="btn" type="button" id="tAi">✨ Aus PDF erstellen (KI)</button><input type="file" id="tAiFile" accept=".pdf,application/pdf" hidden></div>
+  <div class="qtools"><button class="btn primary" type="button" id="tNew">+ Neue Karte</button><button class="btn" type="button" id="tLearn">▶ Lernmodus starten</button><button class="btn" type="button" id="tArrange" aria-pressed="false" title="Reihenfolge der Karten selbst festlegen">⇅ Anordnen</button><button class="btn" type="button" id="tAi">✨ Aus PDF erstellen (KI)</button><input type="file" id="tAiFile" accept=".pdf,application/pdf" hidden></div>
   <form class="entry qeditor" id="tEditor" hidden autocomplete="off">
     <h2 id="tEdTitle">Neue Karte</h2>
     <div class="t-fields">
@@ -910,8 +919,46 @@ function setMarkIn(kind, id, on){ const k = kind+"mark"; if(!state[k]) state[k] 
 const isMarked = id=> markIn("v", id);
 function setMarked(id, on){ setMarkIn("v", id, on); }
 function sayOrder(v){ return v===true ? "ld" : (v==="ld"||v==="dl") ? v : ""; }
-const state = { q:"", cat:"alle", hide:false, mode:local.get("mode","med"), rate:local.get("rate","0.85"), sayDe:sayOrder(local.get("sayDe","")), say:local.get("say",{}) || {}, coll:(()=>{ const c=local.get("coll",null); return c && Array.isArray(c.vok) && Array.isArray(c.q) ? c : {vok:[],q:[]}; })(), voices:(()=>{ const v=local.get("voices",null); if(Array.isArray(v)) return v; const o=local.get("voice",""); return o?[o]:[]; })(), editing:null, confirmDel:null, parentEdit:null, claudeKey:"", claudeModel:"sonnet", vknown:{}, vmark:{}, qmark:{}, tmark:{}, tknown:{}, onlyMarked:false };
+const state = { q:"", cat:"alle", hide:false, mode:local.get("mode","med"), rate:local.get("rate","0.85"), sayDe:sayOrder(local.get("sayDe","")), say:local.get("say",{}) || {}, coll:(()=>{ const c=local.get("coll",null); return c && Array.isArray(c.vok) && Array.isArray(c.q) ? c : {vok:[],q:[]}; })(), voices:(()=>{ const v=local.get("voices",null); if(Array.isArray(v)) return v; const o=local.get("voice",""); return o?[o]:[]; })(), editing:null, confirmDel:null, parentEdit:null, claudeKey:"", claudeModel:"sonnet", vknown:{}, vmark:{}, qmark:{}, tmark:{}, tknown:{}, qorder:{}, torder:{}, onlyMarked:false };
 const $ = id => document.getElementById(id);
+/* Bearbeitungs-Formulare: werden zum Bearbeiten an die Stelle der Karte verschoben und danach wieder zurück */
+function editorHome(form){ if(!form._home){ form._home = document.createComment("editor-home"); form.parentNode.insertBefore(form._home, form); } return form._home; }
+function editorToHome(form){ const m = editorHome(form); if(m.nextSibling !== form) m.parentNode.insertBefore(form, m.nextSibling); form.classList.remove("inline-edit"); }
+function editorInline(form, box){ editorHome(form); form.classList.add("inline-edit"); box.appendChild(form); }
+/* Eigene Reihenfolge der Karten pro Kapitel (gespeichert im Konto). Ohne eigene Reihenfolge: nach Erstelldatum. */
+function applyOrder(items, kind, cat){
+  const ord = state[kind+"order"] && state[kind+"order"][cat];
+  if(!ord || !ord.length) return items;
+  const pos = new Map(ord.map((id,i)=>[id,i]));
+  return items.map((x,i)=>[x,i]).sort((a,b)=> (pos.has(a[0].id) ? pos.get(a[0].id) : 1e6 + a[1]) - (pos.has(b[0].id) ? pos.get(b[0].id) : 1e6 + b[1])).map(p=>p[0]);
+}
+function placeItem(kind, all, cat, id, targetId, after){
+  // all: alle Einträge (Fragen bzw. Karten); verschiebt id vor/nach targetId innerhalb des Kapitels
+  const nocat = kind === "q" ? QNOCAT : TNOCAT;
+  const ids = applyOrder(all.filter(x=>(x.cat||nocat)===cat), kind, cat).map(x=>x.id).filter(x=>x!==id);
+  let i = ids.indexOf(targetId); if(i < 0) return false;
+  ids.splice(after ? i+1 : i, 0, id);
+  if(!state[kind+"order"]) state[kind+"order"] = {};
+  state[kind+"order"][cat] = ids; savePrefs(); return true;
+}
+function arrowsHtml(first, last){ return `<button class="icon ord" type="button" data-a="up" aria-label="Nach oben" title="Nach oben" ${first?"disabled":""}>▲</button><button class="icon ord" type="button" data-a="down" aria-label="Nach unten" title="Nach unten" ${last?"disabled":""}>▼</button>`; }
+function makeDraggable(el, kind, cat, id, rerender, all){
+  el.draggable = true; el.dataset.oid = id;
+  el.addEventListener("dragstart", e=>{ if(e.target.closest("input,textarea,.ql-editor")) return; e.dataTransfer.setData("text/x-ord", kind+"|"+cat+"|"+id); e.dataTransfer.effectAllowed = "move"; el.classList.add("dragging-card"); });
+  el.addEventListener("dragend", ()=> el.classList.remove("dragging-card"));
+  el.addEventListener("dragover", e=>{ if(![...e.dataTransfer.types].includes("text/x-ord")) return; e.preventDefault(); const r = el.getBoundingClientRect(); el.classList.toggle("drop-before", e.clientY < r.top + r.height/2); el.classList.toggle("drop-after", e.clientY >= r.top + r.height/2); });
+  el.addEventListener("dragleave", ()=> el.classList.remove("drop-before","drop-after"));
+  el.addEventListener("drop", e=>{
+    const d = (e.dataTransfer.getData("text/x-ord")||"").split("|"); el.classList.remove("drop-before","drop-after");
+    if(d.length < 3 || d[0] !== kind) return; e.preventDefault();
+    const srcId = d.slice(2).join("|"), srcCat = d[1];
+    if(srcCat !== cat){ flash("Verschieben geht nur innerhalb eines Kapitels. Das Kapitel änderst du über den Stift.", true); return; }
+    if(srcId === id) return;
+    const r = el.getBoundingClientRect();
+    if(placeItem(kind, all(), cat, srcId, id, e.clientY >= r.top + r.height/2)) rerender();
+  });
+}
+const smoothScroll = ()=> matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
 const NOCAT = "Ohne Kapitel";
 let words = [];          // {id, lat, de, cat, created}
 let ready = false;
@@ -1591,7 +1638,7 @@ function applyPrefs(d){
   if(d.claudeModel === "sonnet" || d.claudeModel === "haiku") state.claudeModel = d.claudeModel;
   if(typeof d.claudeWs === "string") state.claudeWs = d.claudeWs;
   if(d.vknown && typeof d.vknown === "object") state.vknown = d.vknown;
-  ["vknown","vmark","qmark","tmark","tknown"].forEach(k=>{ if(d[k] && typeof d[k] === "object") state[k] = prefsDirty ? Object.assign({}, d[k], state[k]) : d[k]; });
+  ["vknown","vmark","qmark","tmark","tknown","qorder","torder"].forEach(k=>{ if(d[k] && typeof d[k] === "object") state[k] = prefsDirty ? Object.assign({}, d[k], state[k]) : d[k]; });
   if(d.coll && Array.isArray(d.coll.vok) && Array.isArray(d.coll.q)){ state.coll = d.coll; local.set("coll", d.coll); if(typeof renderQ === "function") renderQ(); }
   $("mode").value = state.mode; $("rate").value = state.rate; $("sayDe").value = state.sayDe;
   loadVoices(); render();
@@ -1612,7 +1659,7 @@ async function loadPrefs(){
   if(prefsDirty || !(data && data.data)) savePrefs();
 }
 function prefsData(){
-  return {voices:state.voices, mode:state.mode, rate:state.rate, sayDe:state.sayDe, say:state.say, coll:state.coll, claudeKey:state.claudeKey||"", claudeModel:state.claudeModel||"sonnet", claudeWs:state.claudeWs||"", vknown:state.vknown||{}, vmark:state.vmark||{}, qmark:state.qmark||{}, tmark:state.tmark||{}, tknown:state.tknown||{}};
+  return {voices:state.voices, mode:state.mode, rate:state.rate, sayDe:state.sayDe, say:state.say, coll:state.coll, claudeKey:state.claudeKey||"", claudeModel:state.claudeModel||"sonnet", claudeWs:state.claudeWs||"", vknown:state.vknown||{}, vmark:state.vmark||{}, qmark:state.qmark||{}, tmark:state.tmark||{}, tknown:state.tknown||{}, qorder:state.qorder||{}, torder:state.torder||{}};
 }
 async function writePrefs(){
   prefsTimer = null; if(!session) return;
@@ -1713,7 +1760,7 @@ function kwList(s){ return String(s||"").split(/[,;\n]+/).map(x=>x.trim()).filte
 function kwChips(s){ return kwList(s).map(k=>`<span class="kw">${esc(k)}</span>`).join(""); }
 const QNOCAT = "Ohne Kapitel";
 let questions = [], qReady = false;
-const qState = { q:"", cat:"alle", onlyOpen:false, onlyMarked:false, open:new Set(), editing:null, confirmDel:null };
+const qState = { q:"", cat:"alle", onlyOpen:false, onlyMarked:false, arrange:false, open:new Set(), editing:null, confirmDel:null };
 
 function sanitize(html){
   if(window.DOMPurify) return DOMPurify.sanitize(String(html||""), {FORBID_ATTR:["contenteditable"]});
@@ -1827,10 +1874,11 @@ function openEditor(q){
   $("qKw").value = q ? (q.keywords||"") : "";
   $("qEdMsg").textContent = "";
   $("qEditor").hidden = false;
-  $("qEditor").scrollIntoView({block:"start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
-  setTimeout(()=>edQ.focus(), 50);
+  renderQ();   // bestehende Frage: Formular steht jetzt an ihrer Stelle
+  $("qEditor").scrollIntoView({block: q && $("qEditor").classList.contains("inline-edit") ? "nearest" : "start", behavior: smoothScroll()});
+  setTimeout(()=>edQ.focus({preventScroll:true}), 50);
 }
-function closeEditor(){ qState.editing = null; $("qEditor").hidden = true; }
+function closeEditor(){ qState.editing = null; $("qEditor").hidden = true; renderQ(); }
 $("qNew").onclick = ()=> openEditor(null);
 $("qCancel").onclick = closeEditor;
 $("qEditor").addEventListener("submit", async e=>{
@@ -1873,6 +1921,7 @@ function renderQChips(cats){
   });
 }
 function renderQ(){
+  editorToHome($("qEditor"));
   const cats = qCats();
   $("qcats").innerHTML = cats.filter(c=>c!==QNOCAT).map(c=>`<option value="${esc(c)}">`).join("");
   renderQChips(cats);
@@ -1887,7 +1936,7 @@ function renderQ(){
   const searching = !!qState.q.trim() || qState.onlyMarked;
   const groups = cats.filter(c=>list.some(q=>(q.cat||QNOCAT)===c));
   groups.forEach(c=>{
-  const items = list.filter(q=>(q.cat||QNOCAT)===c);
+  const items = applyOrder(list.filter(q=>(q.cat||QNOCAT)===c), "q", c);
   const coll = !searching && isColl("q", c);
   const sec = document.createElement("section"); sec.className = "cat qcat";
   sec.innerHTML = `<div class="cat-head"><button class="cat-toggle" type="button" aria-expanded="${!coll}" title="${coll?"Kapitel aufklappen":"Kapitel zuklappen"}"><span class="chev" aria-hidden="true"></span><h2></h2></button><span class="n">${items.length} ${items.length===1?"Frage":"Fragen"} · ${items.filter(q=>q.known).length} gewusst</span><span class="grp-btns">${kwSel ? `<button class="btn" type="button" data-kwcat>${items.every(q=>kwSel.has(q.id)) ? "Kapitel abwählen" : "Kapitel auswählen"}</button>` : ""}<button class="btn" type="button" data-qplay>${playIcon} Abspielen</button><button class="btn" type="button" data-learn>Kapitel lernen</button></span></div><div class="stones"></div>`;
@@ -1898,6 +1947,7 @@ function renderQ(){
   if(kwSel) sec.querySelector("[data-kwcat]").onclick = ()=>{ const all = items.every(q=>kwSel.has(q.id)); items.forEach(q=> all ? kwSel.delete(q.id) : kwSel.add(q.id)); renderQ(); kwBarUpdate(); };
   const box = sec.querySelector(".stones"); box.hidden = coll;
   items.forEach((q, qi)=>{
+    if(qState.editing === q.id){ editorInline($("qEditor"), box); return; }
     const open = qState.open.has(q.id), confirming = qState.confirmDel === q.id;
     const st = document.createElement("article"); const qm = markIn("q", q.id); st.className = "stone" + (q.known ? " known" : "") + (qm ? " marked" : "") + (kwSel && kwSel.has(q.id) ? " kwpicked" : "");
     st.innerHTML = `<div class="st-head">${kwSel ? `<label class="st-sel"><input type="checkbox" data-kwpick ${kwSel.has(q.id)?"checked":""}> auswählen${q.keywords ? " <small>(hat schon Stichwörter)</small>" : ""}</label>` : ""}<span class="st-cat"></span><button type="button" class="st-known${q.known?" on":""}" title="Als gewusst markieren">${q.known?"✓ gewusst":"offen"}</button></div>
@@ -1907,6 +1957,7 @@ function renderQ(){
       <div class="st-foot">
         <button type="button" class="st-toggle">${open?"Antwort verbergen":"Antwort zeigen"}</button>
         <button class="icon st-read" type="button" aria-label="Frage und Antwort vorlesen" title="Vorlesen">🔊</button>
+        ${qState.arrange ? arrowsHtml(qi===0, qi===items.length-1) : ""}
         <button class="icon mark" type="button" data-a="mark" aria-pressed="${qm}" aria-label="${qm?"Markierung entfernen":"Markieren"}" title="${qm?"Markierung entfernen":"Markieren"}">!</button>
         ${confirming
           ? `<button class="confirm" type="button" data-a="really">Löschen</button><button class="icon" type="button" data-a="cancel" aria-label="Abbrechen">✕</button>`
@@ -1920,7 +1971,9 @@ function renderQ(){
     st.dataset.qid = q.id;
     st.querySelector(".st-known").onclick = ()=> setKnown(q, !q.known);
     if(kwSel) st.querySelector("[data-kwpick]").onchange = e=>{ e.target.checked ? kwSel.add(q.id) : kwSel.delete(q.id); st.classList.toggle("kwpicked", e.target.checked); kwBarUpdate(); renderKwCatBtns(); };
+    if(qState.arrange){ st.classList.add("arranging"); makeDraggable(st, "q", c, q.id, renderQ, ()=>questions); }
     st.querySelectorAll("[data-a]").forEach(b=> b.onclick = async ()=>{
+      if(b.dataset.a==="up" || b.dataset.a==="down"){ const up = b.dataset.a==="up", nb = items[qi + (up?-1:1)]; if(nb && placeItem("q", questions, c, q.id, nb.id, !up)) renderQ(); return; }
       const a = b.dataset.a;
       if(a==="mark"){ setMarkIn("q", q.id, !qm); renderQ(); return; }
       if(a==="edit"){ qState.confirmDel=null; openEditor(q); }
@@ -1951,6 +2004,7 @@ async function setKnown(q, val){
 }
 $("qQ").addEventListener("input", e=>{ qState.q = e.target.value; renderQ(); });
 $("qOnlyOpen").onchange = e=>{ qState.onlyOpen = e.target.checked; renderQ(); };
+$("qArrange").onclick = e=>{ qState.arrange = !qState.arrange; e.currentTarget.setAttribute("aria-pressed", qState.arrange); e.currentTarget.textContent = qState.arrange ? "✓ Anordnen beenden" : "⇅ Anordnen"; if(qState.arrange) flash("Verschiebe die Fragen mit ▲ ▼ oder zieh sie am Computer mit der Maus. Die Reihenfolge wird gespeichert."); renderQ(); };
 $("qOnlyMarked").onchange = e=>{ qState.onlyMarked = e.target.checked; renderQ(); };
 
 /* ================= Lernmodus ================= */
@@ -1970,7 +2024,8 @@ function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.rand
 function lnPanel(id){ ["lnSetup","lnRun","lnEnd"].forEach(p=> $(p).hidden = p!==id); }
 function lnSelection(){
   const c = $("lnCatSel").value, only = $("lnOnlyOpen").checked, mk = $("lnOnlyMarked").checked, X = LX();
-  return X.items().filter(q=>(c==="alle"||(q.cat||X.nocat())===c) && (!only||!X.known(q)) && (!mk||markIn(L.kind, q.id)));
+  const sel = X.items().filter(q=>(c==="alle"||(q.cat||X.nocat())===c) && (!only||!X.known(q)) && (!mk||markIn(L.kind, q.id)));
+  return X.cats().flatMap(cat=> applyOrder(sel.filter(q=>(q.cat||X.nocat())===cat), L.kind, cat));
 }
 function lnMarkBtn(){
   const q = L.deck[L.i]; if(!q) return; const on = markIn(L.kind, q.id), b = $("lnMark");
@@ -2339,7 +2394,7 @@ const TSELF = ()=> tHasImg ? "id,cat,title,body_html,created_at,img" : "id,cat,t
 const TIMG_HINT = "Für Bilder auf Karten fehlt noch die Einrichtung. Führe in Supabase die Datei themen-bild-tabelle.sql aus (SQL Editor → New query → Run) und lade die Seite neu.";
 const TNOCAT = "Ohne Kategorie";
 let topics = [], tReady = false, tLoadError = "";
-const tState = { q:"", cat:"alle", onlyMarked:false, open:new Set(), editing:null, confirmDel:null };
+const tState = { q:"", cat:"alle", onlyMarked:false, arrange:false, open:new Set(), editing:null, confirmDel:null };
 const TTABLE_HINT = "Die Tabelle für Themenbereiche fehlt noch. Führe in Supabase die Datei themen-einrichten.sql aus (SQL Editor → New query → Run) und lade die Seite neu.";
 const tMissing = err=> /topics|relation|does not exist|schema cache|delete_topic/i.test((err && err.message) || "");
 
@@ -2405,10 +2460,11 @@ function openTopicEditor(t){
   edT.setContents(edT.clipboard.convert({html: sanitize(t ? t.body_html : "")}), "silent");
   $("tEdMsg").textContent = "";
   $("tEditor").hidden = false;
-  $("tEditor").scrollIntoView({block:"start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
-  setTimeout(()=> (t ? edT : $("tTitle")).focus(), 50);
+  renderT();
+  $("tEditor").scrollIntoView({block: t && $("tEditor").classList.contains("inline-edit") ? "nearest" : "start", behavior: smoothScroll()});
+  setTimeout(()=> (t ? edT : $("tTitle")).focus({preventScroll:true}), 50);
 }
-function closeTopicEditor(){ tState.editing = null; $("tEditor").hidden = true; }
+function closeTopicEditor(){ tState.editing = null; $("tEditor").hidden = true; renderT(); }
 $("tNew").onclick = ()=> openTopicEditor(null);
 $("tCancel").onclick = closeTopicEditor;
 $("tEditor").addEventListener("submit", async e=>{
@@ -2455,6 +2511,7 @@ function renderTChips(cats){
   });
 }
 function renderT(){
+  editorToHome($("tEditor"));
   const cats = tCats();
   $("tcats").innerHTML = cats.filter(c=>c!==TNOCAT).map(c=>`<option value="${esc(c)}">`).join("");
   renderTChips(cats);
@@ -2468,7 +2525,7 @@ function renderT(){
   const searching = !!tState.q.trim() || tState.onlyMarked;
   const groups = cats.filter(c=>list.some(t=>(t.cat||TNOCAT)===c));
   groups.forEach(c=>{
-    const items = list.filter(t=>(t.cat||TNOCAT)===c);
+    const items = applyOrder(list.filter(t=>(t.cat||TNOCAT)===c), "t", c);
     const coll = !searching && isColl("t", c);
     const sec = document.createElement("section"); sec.className = "cat qcat";
     sec.innerHTML = `<div class="cat-head"><button class="cat-toggle" type="button" aria-expanded="${!coll}" title="${coll?"Kategorie aufklappen":"Kategorie zuklappen"}"><span class="chev" aria-hidden="true"></span><h2></h2></button><span class="n">${items.length} ${items.length===1?"Karte":"Karten"}</span><span class="grp-btns"><button class="btn" type="button" data-add>+ Karte</button><button class="btn" type="button" data-tlearn>Lernen</button></span></div><div class="stones"></div>`;
@@ -2498,7 +2555,8 @@ function renderT(){
       head.addEventListener("drop", e=>{ head.classList.remove("dragging"); const f = imageFromEvent(e); if(f){ e.preventDefault(); if(!catImgOk){ flash(CATIMG_HINT,true); return; } saveCatImg(key, f); } });
     }
     const box = sec.querySelector(".stones"); box.hidden = coll;
-    items.forEach(t=>{
+    items.forEach((t, tIdx)=>{
+      if(tState.editing === t.id){ editorInline($("tEditor"), box); return; }
       const open = tState.open.has(t.id), confirming = tState.confirmDel === t.id;
       const card = document.createElement("article"); const tm = markIn("t", t.id); card.className = "stone tcard" + (tm ? " marked" : "");
       const src = t.img ? (imgUrls[t.img] || "") : "";
@@ -2507,6 +2565,7 @@ function renderT(){
         <div class="st-a ql-editor rich" ${open?"":"hidden"}></div>
         <div class="st-foot">
           <button type="button" class="st-toggle">${open?"Inhalt verbergen":"Inhalt zeigen"}</button>
+          ${tState.arrange ? arrowsHtml(tIdx===0, tIdx===items.length-1) : ""}
           <button class="icon mark" type="button" data-a="mark" aria-pressed="${tm}" aria-label="${tm?"Markierung entfernen":"Markieren"}" title="${tm?"Markierung entfernen":"Markieren"}">!</button>
           ${confirming
             ? `<button class="confirm" type="button" data-a="really">Löschen</button><button class="icon" type="button" data-a="cancel" aria-label="Abbrechen">✕</button>`
@@ -2518,7 +2577,9 @@ function renderT(){
       card.querySelector(".st-toggle").onclick = tog;
       card.querySelector(".t-head").onclick = tog;
       const ti = card.querySelector(".t-img"); if(ti) ti.onclick = ()=> openImage(src, t.title, "");
+      if(tState.arrange){ card.classList.add("arranging"); makeDraggable(card, "t", c, t.id, renderT, ()=>topics); }
       card.querySelectorAll("[data-a]").forEach(b=> b.onclick = async ()=>{
+        if(b.dataset.a==="up" || b.dataset.a==="down"){ const up = b.dataset.a==="up", nb = items[tIdx + (up?-1:1)]; if(nb && placeItem("t", topics, c, t.id, nb.id, !up)) renderT(); return; }
         const a = b.dataset.a;
         if(a==="mark"){ setMarkIn("t", t.id, !tm); renderT(); return; }
         if(a==="edit"){ tState.confirmDel=null; openTopicEditor(t); }
@@ -2541,6 +2602,7 @@ function renderT(){
   $("tOpenAll").disabled = !shown.length;
   $("tOpenAll").onclick = ()=>{ shown.forEach(t=> allOpen ? tState.open.delete(t.id) : tState.open.add(t.id)); renderT(); };
 }
+$("tArrange").onclick = e=>{ tState.arrange = !tState.arrange; e.currentTarget.setAttribute("aria-pressed", tState.arrange); e.currentTarget.textContent = tState.arrange ? "✓ Anordnen beenden" : "⇅ Anordnen"; if(tState.arrange) flash("Verschiebe die Karten mit ▲ ▼ oder zieh sie am Computer mit der Maus. Die Reihenfolge wird gespeichert."); renderT(); };
 $("tLearn").onclick = ()=> openLearn(null, "t");
 $("tOnlyMarked").onchange = e=>{ tState.onlyMarked = e.target.checked; renderT(); };
 $("tQ").addEventListener("input", e=>{ tState.q = e.target.value; renderT(); });
