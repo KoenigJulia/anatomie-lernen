@@ -1129,7 +1129,7 @@ function writeError(e){
 }
 $("entry").addEventListener("submit", async e=>{
   e.preventDefault();
-  const lat=$("inLat").value.trim(), de=$("inDe").value.trim(), cat=$("inCat").value.trim();
+  const lat=$("inLat").value.trim(), de=$("inDe").value.trim(), cat=resolveCat($("inCat").value, $("inUeber").value, true);
   if(!lat || !de){ flash("Bitte Latein und Deutsch ausfüllen.", true); return; }
   if(words.some(w=>w.lat.toLowerCase()===lat.toLowerCase())){ flash(`„${lat}“ ist schon in deiner Liste.`, true); return; }
   $("addBtn").disabled = true;
@@ -1206,11 +1206,11 @@ $("lightbox").onclick = ()=>{ $("lightbox").hidden = true; };
 document.addEventListener("keydown", e=>{ if(e.key==="Escape" && !$("lightbox").hidden){ e.stopImmediatePropagation(); $("lightbox").hidden = true; } }, true);
 function livePh(input, out){ const u=()=>{ const v=input.value.trim(); out.textContent = v ? "Aussprache: " + respell(v, state.mode) : ""; }; input.addEventListener("input", u); u(); }
 livePh($("inLat"), $("inPh"));
-$("inCat").addEventListener("change", ()=>{ const c = $("inCat").value.trim(); if(c && parents[c]) $("inUeber").value = parents[c]; });
+$("inCat").addEventListener("change", ()=>{ const c = resolveCat($("inCat").value, ""); if(c && parents[c] && !$("inUeber").value.trim()) $("inUeber").value = parents[c]; });
 $("tryBtn").onclick = ()=>{ const l=$("inLat").value.trim(); if(!l){ flash("Gib zuerst einen lateinischen Begriff ein.", true); return; } playQueue([{el:null,l,d:$("inDe").value.trim()}]); };
 $("bulkToggle").onclick = e=>{ const b=$("bulk"); b.hidden=!b.hidden; e.currentTarget.setAttribute("aria-expanded", !b.hidden); if(!b.hidden) $("bulkText").focus(); };
 $("bulkAdd").onclick = async ()=>{
-  const cat = $("inCat").value.trim();
+  const cat = resolveCat($("inCat").value, $("inUeber").value, true), bulkUe = $("inUeber").value.trim();
   const lines = $("bulkText").value.split(/\n/).map(s=>s.trim()).filter(Boolean);
   const parsed = [], bad = [];
   lines.forEach(line=>{
@@ -1221,7 +1221,7 @@ $("bulkAdd").onclick = async ()=>{
   const known = new Set(words.map(w=>w.lat.toLowerCase()));
   const fresh = parsed.filter(p=>{ const k=p.lat.toLowerCase(); if(known.has(k)) return false; known.add(k); return true; });
   $("bulkAdd").disabled = true; let n=0;
-  try{ await addMany(fresh); n = fresh.length; }
+  try{ await addMany(fresh); n = fresh.length; if(bulkUe && cat && parentOk && parents[cat] !== bulkUe){ await setParent(cat, bulkUe); render(); } }
   catch(err){ flash(writeError(err), true); }
   $("bulkAdd").disabled = false;
   $("bulkText").value = bad.join("\n");
@@ -1236,6 +1236,30 @@ const delIcon = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" str
 function esc(s){ return String(s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function norm(s){ return String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,""); }
 function catsInOrder(){ const seen=[]; words.forEach(w=>{ const c=w.cat||NOCAT; if(!seen.includes(c)) seen.push(c); }); return seen; }
+/* Gleich benannte Kapitel in verschiedenen Überkapiteln: intern heißt das zweite z. B. "Knochen › Allgemein",
+   angezeigt wird nur "Allgemein". */
+const CSEP = " › ";
+function catLabel(c){ c = String(c||""); const i = c.lastIndexOf(CSEP); return i >= 0 ? c.slice(i + CSEP.length) : c; }
+function catFull(c){ const l = catLabel(c); const dup = catsInOrder().some(x=>x!==c && catLabel(x)===l); return dup ? (parents[c] ? parents[c] : "ohne Überkapitel") + CSEP + l : l; }
+function resolveCat(name, grp, strict){
+  // strict: leeres Überkapitel heißt ausdrücklich "ohne Überkapitel"
+  name = String(name||"").trim(); grp = String(grp||"").trim();
+  if(!name) return "";
+  const cats = catsInOrder().concat(Object.keys(parents)).filter((c,i,a)=>a.indexOf(c)===i);
+  if(!grp && strict){
+    const top = cats.find(c=>catLabel(c)===name && !parents[c]); if(top) return top;
+    return cats.includes(name) ? "—" + CSEP + name : name;
+  }
+  if(!grp){
+    if(cats.includes(name)) return name;
+    const same = cats.filter(c=>catLabel(c)===name);
+    const top = same.find(c=>!parents[c]); if(top) return top;
+    return same.length === 1 ? same[0] : name;
+  }
+  const inGrp = cats.find(c=>catLabel(c)===name && parents[c]===grp); if(inGrp) return inGrp;
+  if(cats.includes(name) && parents[name] !== grp) return grp + CSEP + name;   // Name schon anderswo vergeben
+  return name;
+}
 
 function renderChips(cats){
   const chips=$("chips"); chips.innerHTML="";
@@ -1243,7 +1267,7 @@ function renderChips(cats){
   if(state.cat!=="alle" && !cats.includes(state.cat)) state.cat="alle";
   ["alle"].concat(cats).forEach(c=>{
     const b=document.createElement("button"); b.type="button"; b.className="chip";
-    b.textContent = c==="alle" ? "Alle" : c;
+    b.textContent = c==="alle" ? "Alle" : catFull(c);
     b.setAttribute("aria-pressed", c===state.cat);
     b.onclick=()=>{ state.cat=c; render(); };
     chips.appendChild(b);
@@ -1252,7 +1276,7 @@ function renderChips(cats){
 let visible=[];
 function render(){
   const cats = catsInOrder();
-  $("cats").innerHTML = cats.filter(c=>c!==NOCAT).map(c=>`<option value="${esc(c)}">`).join("");
+  $("cats").innerHTML = [...new Set(cats.filter(c=>c!==NOCAT).map(catLabel))].map(c=>`<option value="${esc(c)}">`).join("");
   renderChips(cats);
   const out=$("out"); out.innerHTML=""; visible=[];
   if(!ready && !words.length){ out.innerHTML = `<div class="empty"><b>Lade deine Begriffe …</b>Einen Moment.</div>`; return; }
@@ -1309,13 +1333,13 @@ function render(){
     if(grp.sec && !grp.added){ out.appendChild(grp.sec); grp.added = true; }
     const sec=document.createElement("section"); sec.className="cat";
     sec.innerHTML = `<div class="cat-head"><button class="cat-toggle" type="button"><span class="chev" aria-hidden="true"></span><h2></h2></button><span class="n">${items.length} ${items.length===1?"Begriff":"Begriffe"}</span><span class="grp-btns"><button class="btn" type="button" data-pkey="${esc("c:"+cat)}">${playIcon} Abspielen</button><button class="btn" type="button" data-vlearn>Lernen</button></span></div>`;
-    sec.querySelector("h2").textContent = cat;
+    sec.querySelector("h2").textContent = catLabel(cat);
     const ci = catImgs[cat], head = sec.querySelector(".cat-head"), n = head.querySelector(".n");
     const tools = document.createElement("span"); tools.className = "cat-img-tools";
     if(ci){
-      const th = document.createElement("button"); th.type="button"; th.className="cat-thumb"; th.setAttribute("aria-label", "Bild zu " + cat + " vergrößern");
+      const th = document.createElement("button"); th.type="button"; th.className="cat-thumb"; th.setAttribute("aria-label", "Bild zu " + catLabel(cat) + " vergrößern");
       const im = document.createElement("img"); im.alt = ""; im.src = imgUrls[ci] || ""; th.appendChild(im);
-      th.onclick = ()=> openImage(imgUrls[ci], cat, "");
+      th.onclick = ()=> openImage(imgUrls[ci], catLabel(cat), "");
       head.insertBefore(th, head.firstChild);
       const ch = document.createElement("button"); ch.type="button"; ch.className="linkbtn"; ch.textContent="Bild ändern"; ch.onclick=()=>pickCatImg(cat);
       const del = document.createElement("button"); del.type="button"; del.className="linkbtn"; del.textContent = catDelConfirm===cat ? "Wirklich entfernen?" : "Bild entfernen";
@@ -1329,10 +1353,10 @@ function render(){
     if(canWrite){
       const up = document.createElement("span"); up.className = "ueber-tools";
       if(state.parentEdit === cat){
-        const inp = document.createElement("input"); inp.setAttribute("list","vgroups"); inp.placeholder = "Überkapitel"; inp.value = parents[cat] || ""; inp.className = "ueber-in"; inp.setAttribute("aria-label","Überkapitel für " + cat);
+        const inp = document.createElement("input"); inp.setAttribute("list","vgroups"); inp.placeholder = "Überkapitel"; inp.value = parents[cat] || ""; inp.className = "ueber-in"; inp.setAttribute("aria-label","Überkapitel für " + catLabel(cat));
         const ok = document.createElement("button"); ok.type="button"; ok.className="linkbtn"; ok.textContent="Speichern";
         const no = document.createElement("button"); no.type="button"; no.className="linkbtn"; no.textContent="Abbrechen";
-        const save = async ()=>{ const v = inp.value.trim(); state.parentEdit = null; try{ await setParent(cat, v); flash(v ? `„${cat}“ gehört jetzt zu „${v}“.` : `„${cat}“ hat kein Überkapitel mehr.`); }catch(err){ flash(writeError(err), true); } render(); };
+        const save = async ()=>{ const v = inp.value.trim(); state.parentEdit = null; try{ await setParent(cat, v); flash(v ? `„${catLabel(cat)}“ gehört jetzt zu „${v}“.` : `„${catLabel(cat)}“ hat kein Überkapitel mehr.`); }catch(err){ flash(writeError(err), true); } render(); };
         ok.onclick = save; no.onclick = ()=>{ state.parentEdit = null; render(); };
         inp.onkeydown = e=>{ if(e.key==="Enter"){ e.preventDefault(); save(); } if(e.key==="Escape"){ state.parentEdit = null; render(); } };
         up.append(inp, ok, no); setTimeout(()=>inp.focus(), 0);
@@ -1411,7 +1435,7 @@ function editRow(w){
     <div class="acts"><button class="btn" type="button" data-a="hear" aria-label="Anhören">▶</button><button class="btn primary" type="submit">Speichern</button><button class="btn" type="button" data-a="x">Abbrechen</button></div>
     <span class="live-ph"></span>
     <label class="say-row"><span>Eigene Aussprache <small>(optional, wird statt der automatischen vorgelesen)</small></span><input class="say-in" placeholder="z. B. Kok-zi-gis"></label>`;
-  const [il,id,ic]=r.querySelectorAll("input"); il.value=w.lat; id.value=w.de; ic.value=w.cat||"";
+  const [il,id,ic]=r.querySelectorAll("input"); il.value=w.lat; id.value=w.de; ic.value=catLabel(w.cat||"");
   let newFile = null, removed = false;
   livePh(il, r.querySelector(".live-ph"));
   const sayIn = r.querySelector(".say-in"); sayIn.value = customSay(w.lat);
@@ -1422,7 +1446,8 @@ function editRow(w){
   r.querySelector("[data-a=x]").onclick=()=>{ state.editing=null; render(); };
   r.addEventListener("submit", async e=>{
     e.preventDefault();
-    const patch={lat:il.value.trim(), de:id.value.trim(), cat:ic.value.trim()};
+    const cv = ic.value.trim();
+    const patch={lat:il.value.trim(), de:id.value.trim(), cat: cv === catLabel(w.cat||"") ? (w.cat||"") : resolveCat(cv, "")};
     if(!patch.lat||!patch.de){ flash("Latein und Deutsch dürfen nicht leer sein.",true); return; }
     const oldImg = w.img; let upl = "";
     try{
@@ -2745,7 +2770,7 @@ function openVLearn(preset){
   const cats = catsInOrder(), groups = [...new Set(cats.map(c=>parents[c]).filter(Boolean))];
   $("vlSel").innerHTML = `<option value="alle">Alle Vokabeln</option>`
     + (groups.length ? `<optgroup label="Überkapitel">${groups.map(g=>`<option value="g:${esc(g)}">${esc(g)}</option>`).join("")}</optgroup>` : "")
-    + `<optgroup label="Kapitel">${cats.map(c=>`<option value="c:${esc(c)}">${esc(c)}</option>`).join("")}</optgroup>`;
+    + `<optgroup label="Kapitel">${cats.map(c=>`<option value="c:${esc(c)}">${esc(catFull(c))}</option>`).join("")}</optgroup>`;
   $("vlSel").value = typeof preset === "string" ? preset : (state.cat !== "alle" ? "c:" + state.cat : "alle");
   if(!$("vlSel").value) $("vlSel").value = "alle";
   vResetConfirm = false; vSetupInfo(); vPanel("vlSetup");
@@ -2779,7 +2804,7 @@ function vShow(){
   V.cardDir = V.dir === "mix" ? (Math.random() < .5 ? "ld" : "dl") : V.dir;
   const front = V.cardDir === "ld" ? "lat" : "de", back = front === "lat" ? "de" : "lat";
   const c = w.cat || NOCAT;
-  $("vlCat").textContent = (parents[c] ? parents[c] + " · " : "") + c;
+  $("vlCat").textContent = (parents[c] ? parents[c] + " · " : "") + catLabel(c);
   vFill($("vlFront"), w, front); vFill($("vlBack"), w, back);
   $("vlQ").textContent = front === "lat" ? "Was heißt das auf Deutsch?" : "Wie heißt das auf Latein?";
   $("vlAwrap").hidden = true; $("vlShow").hidden = false; $("vlRate").hidden = true;
