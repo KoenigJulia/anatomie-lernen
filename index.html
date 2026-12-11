@@ -294,6 +294,9 @@ body.readonly .cat-img-tools,body.readonly .ueber-tools,body.readonly #pmAi,body
 .cpick.sel{border-color:var(--ink)}
 .cpick.none{background:var(--surface);border:1px solid var(--line);font-size:11px;line-height:1;color:var(--muted)}
 .colfilter select{font:inherit;font-size:13px;padding:3px 6px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink)}
+.hlbar{position:fixed;z-index:60;display:flex;gap:6px;align-items:center;padding:6px 8px;background:var(--surface);border:1px solid var(--line);border-radius:999px;box-shadow:0 8px 24px rgba(0,0,0,.18)}
+.hlbar button{width:26px;height:26px;border-radius:50%;border:1px solid rgba(0,0,0,.15);cursor:pointer;padding:0}
+.hlbar .hl-off{background:var(--surface);color:var(--muted);font-size:12px}
 .kwbar{border:1px solid var(--accent);background:var(--accent-soft);border-radius:12px;padding:12px 14px;margin:10px 0;display:flex;flex-direction:column;gap:10px}
 .kwbar-btns{display:flex;flex-wrap:wrap;gap:8px}
 .st-sel{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--accent);margin-right:auto;cursor:pointer}
@@ -3183,6 +3186,88 @@ $("readStop").onclick = ()=>{ stopAll(); document.querySelectorAll(".stone.readi
 $("lnRead").onclick = ()=>{ const q = L.deck[L.i]; if(!q) return; const X = LX(); readTexts(L.shown ? [X.frontText(q)].concat(L.kind === "t" ? [] : ["Antwort."], [X.backText(q)]) : [X.frontText(q)]); };
 document.addEventListener("keydown", e=>{ if(!$("learn").hidden && !$("lnRun").hidden && (e.key==="v"||e.key==="V") && !e.target.matches("input,select,textarea")){ e.preventDefault(); $("lnRead").click(); } });
 document.addEventListener("keydown", e=>{ if(!$("learn").hidden && !$("lnRun").hidden && (e.key==="m"||e.key==="M") && !e.target.matches("input,select,textarea")){ e.preventDefault(); lnMark(); } });
+
+
+/* ================= Textmarker: Text in Karten markieren, ohne den Editor zu öffnen ================= */
+const HL_COLORS = [{n:"Gelb",c:"#fff176"},{n:"Grün",c:"#b9f6ca"},{n:"Blau",c:"#b3e5fc"},{n:"Rosa",c:"#f8bbd0"},{n:"Orange",c:"#ffd8a8"}];
+const HL_AREAS = ".stone .st-q, .stone .st-a, #lnQ, #lnA";
+const hlBar = document.createElement("div"); hlBar.className = "hlbar"; hlBar.hidden = true; hlBar.setAttribute("role","toolbar"); hlBar.setAttribute("aria-label","Text markieren");
+hlBar.innerHTML = HL_COLORS.map(x=>`<button type="button" data-hl="${x.c}" title="${x.n} markieren" aria-label="${x.n} markieren" style="background:${x.c}"></button>`).join("") + `<button type="button" data-hl="" class="hl-off" title="Markierung entfernen" aria-label="Markierung entfernen">✕</button>`;
+document.body.appendChild(hlBar);
+let hlRange = null, hlArea = null;
+function hlHide(){ hlBar.hidden = true; hlRange = null; hlArea = null; }
+function hlCheck(){
+  if(isReader) return hlHide();
+  const sel = window.getSelection(); if(!sel || sel.rangeCount === 0 || sel.isCollapsed) return hlHide();
+  const r = sel.getRangeAt(0); const node = r.commonAncestorContainer.nodeType === 1 ? r.commonAncestorContainer : r.commonAncestorContainer.parentElement;
+  const area = node && node.closest(HL_AREAS);
+  if(!area || !String(sel).trim()) return hlHide();
+  if(area.id === "lnQ" && L.kind === "t") return hlHide();   // Titel einer Themenkarte: kein Markieren
+  hlRange = r.cloneRange(); hlArea = area;
+  const b = r.getBoundingClientRect();
+  hlBar.hidden = false;
+  const w = hlBar.offsetWidth || 200, top = b.bottom + 10 + (matchMedia("(pointer:coarse)").matches ? 34 : 0);   // am Handy unter das System-Menü
+  hlBar.style.left = Math.max(8, Math.min(innerWidth - w - 8, b.left + b.width/2 - w/2)) + "px";
+  hlBar.style.top = Math.min(innerHeight - 50, top) + "px";
+}
+let hlT = null;
+document.addEventListener("selectionchange", ()=>{ clearTimeout(hlT); hlT = setTimeout(hlCheck, 250); });
+addEventListener("scroll", ()=>{ if(!hlBar.hidden) hlCheck(); }, {passive:true});
+hlBar.addEventListener("mousedown", e=> e.preventDefault());   // Auswahl nicht verlieren
+function hlTextNodes(range, root){
+  const out = [], w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for(let n = w.nextNode(); n; n = w.nextNode()){ if(range.intersectsNode(n) && n.textContent.length && !n.parentElement.closest(".ql-ui")) out.push(n); }
+  return out;
+}
+function hlApply(range, root, color){
+  let nodes = hlTextNodes(range, root);
+  if(!nodes.length) return false;
+  // Anfang und Ende genau an der Auswahl teilen
+  const first = nodes[0], last = nodes[nodes.length-1];
+  if(last === range.endContainer && range.endOffset < last.length) last.splitText(range.endOffset);
+  if(first === range.startContainer && range.startOffset > 0){ const rest = first.splitText(range.startOffset); nodes[0] = rest; if(first === last) nodes[nodes.length-1] = rest; }
+  nodes.forEach(n=>{
+    if(!n.textContent.length) return;
+    if(color){
+      const p = n.parentElement;
+      if(p.tagName === "SPAN" && p.childNodes.length === 1 && p.style.backgroundColor){ p.style.backgroundColor = color; return; }
+      const s = document.createElement("span"); s.style.backgroundColor = color; n.parentNode.insertBefore(s, n); s.appendChild(n);
+    } else {
+      for(let el = n.parentElement; el && el !== root; el = el.parentElement){
+        if(el.style && el.style.backgroundColor){ el.style.removeProperty("background-color"); if(!el.getAttribute("style")) el.removeAttribute("style"); if(el.tagName === "SPAN" && !el.attributes.length) el.replaceWith(...el.childNodes); break; }
+      }
+    }
+  });
+  return true;
+}
+hlBar.addEventListener("click", async e=>{
+  const b = e.target.closest("[data-hl]"); if(!b || !hlRange || !hlArea) return;
+  const area = hlArea, color = b.dataset.hl;
+  if(!hlApply(hlRange, area, color)){ hlHide(); return; }
+  window.getSelection().removeAllRanges(); hlHide();
+  const html = area.innerHTML;
+  try{
+    const st = area.closest(".stone");
+    if(st && st.dataset.qid){
+      const q = questions.find(x=>x.id === st.dataset.qid); if(!q) return;
+      const field = area.classList.contains("st-q") ? "q_html" : "a_html";
+      q[field] = html; await saveQuestion({id:q.id, cat:q.cat||"", q_html:q.q_html, a_html:q.a_html, known:!!q.known, keywords:q.keywords||""}); renderQ();
+    } else if(st && st.dataset.tid){
+      const t = topics.find(x=>x.id === st.dataset.tid); if(!t) return;
+      t.body_html = html; await saveTopic({id:t.id, cat:t.cat||"", title:t.title, body_html:html}); renderT();
+    } else if(area.id === "lnQ" || area.id === "lnA"){
+      const it = L.deck[L.i]; if(!it) return;
+      if(L.kind === "q"){
+        const field = area.id === "lnQ" ? "q_html" : "a_html"; it[field] = html;
+        await saveQuestion({id:it.id, cat:it.cat||"", q_html:it.q_html, a_html:it.a_html, known:!!it.known, keywords:it.keywords||""});
+      } else {
+        const tmp = document.createElement("div"); tmp.innerHTML = html; tmp.querySelectorAll("img.ln-timg").forEach(i=>{ const p = i.closest("p"); (p || i).remove(); });   // Kartenbild gehört nicht zum Text
+        it.body_html = tmp.innerHTML; await saveTopic({id:it.id, cat:it.cat||"", title:it.title, body_html:it.body_html});
+      }
+    }
+    flash(color ? "Markiert." : "Markierung entfernt.");
+  }catch(err){ flash(writeError(err), true); }
+});
 
 /* ================= Stichwörter (auch mit KI) ================= */
 function lnShowKw(){ if($("lnKw").innerHTML){ $("lnKw").hidden = false; $("lnKwBtn").hidden = true; } }
