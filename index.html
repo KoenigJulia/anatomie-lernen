@@ -2530,10 +2530,11 @@ function renderT(){
     const items = applyOrder(list.filter(t=>(t.cat||TNOCAT)===c), "t", c);
     const coll = !searching && isColl("t", c);
     const sec = document.createElement("section"); sec.className = "cat qcat";
-    sec.innerHTML = `<div class="cat-head"><button class="cat-toggle" type="button" aria-expanded="${!coll}" title="${coll?"Kategorie aufklappen":"Kategorie zuklappen"}"><span class="chev" aria-hidden="true"></span><h2></h2></button><span class="n">${items.length} ${items.length===1?"Karte":"Karten"}</span><span class="grp-btns"><button class="btn" type="button" data-add>+ Karte</button><button class="btn" type="button" data-tlearn>Lernen</button></span></div><div class="stones"></div>`;
+    sec.innerHTML = `<div class="cat-head"><button class="cat-toggle" type="button" aria-expanded="${!coll}" title="${coll?"Kategorie aufklappen":"Kategorie zuklappen"}"><span class="chev" aria-hidden="true"></span><h2></h2></button><span class="n">${items.length} ${items.length===1?"Karte":"Karten"}</span><span class="grp-btns"><button class="btn" type="button" data-add>+ Karte</button><button class="btn" type="button" data-tplay>${playIcon} Abspielen</button><button class="btn" type="button" data-tlearn>Lernen</button></span></div><div class="stones"></div>`;
     sec.querySelector("h2").textContent = c;
     sec.querySelector(".cat-toggle").onclick = ()=>{ if(searching) return; setColl("t", [c], !coll); renderT(); };
     sec.querySelector("[data-tlearn]").onclick = ()=> openLearn(c, "t");
+    sec.querySelector("[data-tplay]").onclick = ()=> readTopics(items);
     sec.querySelector("[data-add]").onclick = ()=>{ $("tCat").value = c === TNOCAT ? "" : c; openTopicEditor(null); $("tCat").value = c === TNOCAT ? "" : c; };
     if(c !== TNOCAT){
       const key = "thema:" + c, ci = catImgs[key], head = sec.querySelector(".cat-head");
@@ -2567,6 +2568,7 @@ function renderT(){
         <div class="st-a ql-editor rich" ${open?"":"hidden"}></div>
         <div class="st-foot">
           <button type="button" class="st-toggle">${open?"Inhalt verbergen":"Inhalt zeigen"}</button>
+          <button class="icon st-read" type="button" aria-label="Titel und Inhalt vorlesen" title="Vorlesen">🔊</button>
           ${tState.arrange ? arrowsHtml(tIdx===0, tIdx===items.length-1) : ""}
           <button class="icon mark" type="button" data-a="mark" aria-pressed="${tm}" aria-label="${tm?"Markierung entfernen":"Markieren"}" title="${tm?"Markierung entfernen":"Markieren"}">!</button>
           ${confirming
@@ -2579,6 +2581,8 @@ function renderT(){
       card.querySelector(".st-toggle").onclick = tog;
       card.querySelector(".t-head").onclick = tog;
       const ti = card.querySelector(".t-img"); if(ti) ti.onclick = ()=> openImage(src, t.title, "");
+      card.dataset.tid = t.id;
+      card.querySelector(".st-read").onclick = ()=> readTopics([t]);
       if(tState.arrange){ card.classList.add("arranging"); makeDraggable(card, "t", c, t.id, renderT, ()=>topics); }
       card.querySelectorAll("[data-a]").forEach(b=> b.onclick = async ()=>{
         if(b.dataset.a==="up" || b.dataset.a==="down"){ const up = b.dataset.a==="up", nb = items[tIdx + (up?-1:1)]; if(nb && placeItem("t", topics, c, t.id, nb.id, !up)) renderT(); return; }
@@ -3090,6 +3094,16 @@ function readQuestions(list){
     if(k >= list.length){ markReading(null); return; }
     const q = list[k++];
     readTexts([ (list.length > 1 ? "Frage " + k + ". " : "") + htmlToText(q.q_html), "Antwort.", htmlToText(q.a_html) ], ()=> setTimeout(one, 500), ()=> markReading(q.id));
+  };
+  one();
+}
+function readTopics(list){
+  const markReading = id=>{ document.querySelectorAll(".stone.reading").forEach(e=>e.classList.remove("reading")); const el = id && document.querySelector(`.stone[data-tid="${CSS.escape(id)}"]`); if(el){ el.classList.add("reading"); if(el.offsetParent) el.scrollIntoView({block:"nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"}); } };
+  let k = 0;
+  const one = ()=>{
+    if(k >= list.length){ markReading(null); return; }
+    const t = list[k++];
+    readTexts([ t.title + ".", htmlToText(t.body_html) ], ()=> setTimeout(one, 600), ()=> markReading(t.id));
   };
   one();
 }
