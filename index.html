@@ -972,7 +972,8 @@ async function loadWords(){
 }
 async function addMany(list){
   for(let i=0;i<list.length;i+=200){
-    const chunk = list.slice(i,i+200).map(w=>({lat:w.lat.trim(), de:w.de.trim(), cat:(w.cat||"").trim(), ...(w.img ? {img:w.img} : {})}));
+    const ts = stamps(Math.min(200, list.length - i));
+    const chunk = list.slice(i,i+200).map((w,k)=>({lat:w.lat.trim(), de:w.de.trim(), cat:(w.cat||"").trim(), created_at:ts[k], ...(w.img ? {img:w.img} : {})}));
     const {data, error} = await sb.from("words").insert(chunk).select(WSEL());
     if(error) fail(error);
     data.forEach(r=>words.push(rowToWord(r)));
@@ -1236,6 +1237,10 @@ const delIcon = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" str
 function esc(s){ return String(s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function norm(s){ return String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,""); }
 function catsInOrder(){ const seen=[]; words.forEach(w=>{ const c=w.cat||NOCAT; if(!seen.includes(c)) seen.push(c); }); return seen; }
+/* Sortierung: Vokabeln A–Z nach Latein, Fragen und Themen nach Erstelldatum (älteste zuerst) */
+const byLat = (a,b)=> String(a.lat||"").localeCompare(String(b.lat||""), "de", {sensitivity:"base", numeric:true});
+function byCreated(list){ return list.map((x,i)=>[x,i]).sort((p,q)=> String(p[0].created_at||"").localeCompare(String(q[0].created_at||"")) || p[1]-q[1]).map(p=>p[0]); }
+function stamps(n){ const t = Date.now(); return Array.from({length:n}, (_,i)=> new Date(t + i).toISOString()); }   // eindeutige Zeitstempel, damit die Reihenfolge erhalten bleibt
 /* Gleich benannte Kapitel in verschiedenen Überkapiteln: intern heißt das zweite z. B. "Knochen › Allgemein",
    angezeigt wird nur "Allgemein". */
 const CSEP = " › ";
@@ -1328,7 +1333,7 @@ function render(){
   ordered.forEach(cat=>{
     if(state.cat!=="alle" && state.cat!==cat) return;
     const grp = G[parents[cat]||""];
-    const items = words.filter(w=>(w.cat||NOCAT)===cat && (!state.onlyMarked || isMarked(w.id)) && (!q || norm(w.lat).includes(q) || norm(w.de).includes(q)));
+    const items = words.filter(w=>(w.cat||NOCAT)===cat && (!state.onlyMarked || isMarked(w.id)) && (!q || norm(w.lat).includes(q) || norm(w.de).includes(q))).sort(byLat);
     if(!items.length) return; shown += items.length;
     if(grp.sec && !grp.added){ out.appendChild(grp.sec); grp.added = true; }
     const sec=document.createElement("section"); sec.className="cat";
@@ -1730,6 +1735,7 @@ async function loadQuestions(){
   let {data, error} = await sb.from("questions").select(QSEL).order("created_at", {ascending:true}).limit(5000);
   if(error && /keywords/i.test(error.message||"")){ kwOk = false; QSEL = QSEL.replace("keywords,",""); ({data, error} = await sb.from("questions").select(QSEL).order("created_at", {ascending:true}).limit(5000)); }
   qReady = true;
+  if(data) data = byCreated(data);
   if(error){ qLoadError = missingTable(error) ? TABLE_HINT : "Laden der Fragen fehlgeschlagen: " + error.message; renderQ(); return; }
   qLoadError = ""; questions = data; renderQ(); updateProfile();
 }
@@ -1746,7 +1752,8 @@ async function saveQuestion(rec){
 async function addQuestions(list){
   let n = 0;
   for(let i=0; i<list.length; i+=100){
-    const part = list.slice(i, i+100).map(r=>{ const x = {...r}; if(!kwOk) delete x.keywords; return x; });
+    const ts = stamps(Math.min(100, list.length - i));
+    const part = list.slice(i, i+100).map((r,k)=>{ const x = {...r, created_at:ts[k]}; if(!kwOk) delete x.keywords; return x; });
     const {data, error} = await sb.from("questions").insert(part).select(QSEL);
     if(error){ if(missingTable(error)) fail({message:TABLE_HINT}); fail(error); }
     data.forEach(r=>questions.push(r)); n += data.length;
@@ -2342,7 +2349,7 @@ async function loadTopics(){
   tReady = true;
   if(!error && tHasImg) await signUrls(data.map(t=>t.img));
   if(error){ tLoadError = tMissing(error) ? TTABLE_HINT : "Laden der Themen fehlgeschlagen: " + error.message; renderT(); return; }
-  tLoadError = ""; topics = data; renderT(); updateProfile();
+  tLoadError = ""; topics = byCreated(data); renderT(); updateProfile();
 }
 async function saveTopic(rec){
   const {data, error} = await sb.from("topics").upsert(rec, {onConflict:"id"}).select(TSELF());
@@ -2724,7 +2731,8 @@ $("aiOk").onclick = async ()=>{
   $("aiOk").disabled = true; $("aiOk").textContent = "Speichere …";
   try{
     for(let i=0; i<list.length; i+=50){
-      const {data, error} = await sb.from("topics").insert(list.slice(i, i+50)).select(TSELF());
+      const ts = stamps(Math.min(50, list.length - i));
+      const {data, error} = await sb.from("topics").insert(list.slice(i, i+50).map((t,k)=>({...t, created_at:ts[k]}))).select(TSELF());
       if(error){ if(tMissing(error)) fail({message:TTABLE_HINT}); fail(error); }
       data.forEach(r=>topics.push(r));
     }
@@ -2783,7 +2791,8 @@ function openVLearn(preset){
 function closeVLearn(){ stopAll(); $("vlearn").hidden = true; document.body.style.overflow = ""; render(); }
 function vStart(list){
   V.src = list.slice(); V.dir = $("vlDir").value;
-  V.deck = $("vlShuffle").checked ? shuffle(list.slice()) : list.slice();
+  const co = catsInOrder();
+  V.deck = $("vlShuffle").checked ? shuffle(list.slice()) : list.slice().sort((a,b)=> co.indexOf(a.cat||NOCAT) - co.indexOf(b.cat||NOCAT) || byLat(a,b));
   V.i = 0; V.res = {}; vPanel("vlRun"); vShow();
 }
 function vSay(w){ playQueue([{el:null, l:w.lat, d:""}]); }
