@@ -285,6 +285,15 @@ body{margin:0}
 body.readonly #entry,body.readonly #seedBox,body.readonly #bakeBox,body.readonly #qNew,body.readonly #qImport,body.readonly #qArrange,body.readonly #qKwAll,body.readonly #qKwBar,
 body.readonly #tNew,body.readonly #tAi,body.readonly #tArrange,body.readonly [data-a=edit],body.readonly [data-a=del],body.readonly [data-a=up],body.readonly [data-a=down],body.readonly [data-add],
 body.readonly .cat-img-tools,body.readonly .ueber-tools,body.readonly #pmAi,body.readonly .ph-edit,body.readonly #qEditor,body.readonly #tEditor{display:none!important}
+.stone.colored{border-color:color-mix(in srgb,var(--cc) 55%,var(--line));background:color-mix(in srgb,var(--cc) 9%,var(--surface))}
+.stone.colored .st-foot{background:color-mix(in srgb,var(--cc) 6%,transparent)}
+.colbtn .cdot{display:inline-block;width:14px;height:14px;border-radius:50%;border:2px dashed var(--muted);vertical-align:middle}
+.colbtn.on .cdot{border-style:solid}
+.cpal{display:inline-flex;gap:5px;align-items:center;padding:3px 6px;border:1px solid var(--line);border-radius:999px;background:var(--surface)}
+.cpick{width:20px;height:20px;border-radius:50%;border:2px solid transparent;cursor:pointer;padding:0}
+.cpick.sel{border-color:var(--ink)}
+.cpick.none{background:var(--surface);border:1px solid var(--line);font-size:11px;line-height:1;color:var(--muted)}
+.colfilter select{font:inherit;font-size:13px;padding:3px 6px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink)}
 .kwbar{border:1px solid var(--accent);background:var(--accent-soft);border-radius:12px;padding:12px 14px;margin:10px 0;display:flex;flex-direction:column;gap:10px}
 .kwbar-btns{display:flex;flex-wrap:wrap;gap:8px}
 .st-sel{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--accent);margin-right:auto;cursor:pointer}
@@ -613,6 +622,7 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
     </div>
     <label class="chk"><input type="checkbox" id="qOnlyOpen"> nur noch nicht gewusste</label>
     <label class="chk"><input type="checkbox" id="qOnlyMarked"> nur markierte (<b class="mk">!</b>)</label>
+    <label class="chk colfilter">Farbe <select id="qColor" aria-label="Nach Farbe filtern"></select></label>
     <span class="qcount" id="qCount"></span>
   </div>
   <div class="qcollbar" id="qCollBar" hidden>
@@ -669,6 +679,7 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
       <input id="tQ" type="search" placeholder="Karten durchsuchen …" aria-label="Karten durchsuchen">
     </div>
     <label class="chk"><input type="checkbox" id="tOnlyMarked"> nur markierte (<b class="mk">!</b>)</label>
+    <label class="chk colfilter">Farbe <select id="tColor" aria-label="Nach Farbe filtern"></select></label>
     <span class="qcount" id="tCount"></span>
   </div>
   <div class="qcollbar" id="tCollBar" hidden>
@@ -745,6 +756,7 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
       <div class="field"><label for="lnCatSel" id="lnCatLbl">Kapitel</label><select id="lnCatSel"></select></div>
       <label class="chk"><input type="checkbox" id="lnOnlyOpen"> <span id="lnOnlyOpenTxt">nur Fragen, die ich noch nicht gewusst habe</span></label>
       <label class="chk"><input type="checkbox" id="lnOnlyMarked"> <span id="lnOnlyMarkedTxt">nur markierte Fragen (!)</span></label>
+      <label class="chk colfilter">nur Farbe <select id="lnColor" aria-label="Nur Karten mit dieser Farbe"></select></label>
       <label class="chk"><input type="checkbox" id="lnShuffle" checked> zufällige Reihenfolge</label>
       <label class="chk"><input type="checkbox" id="lnAuto"> <span id="lnAutoTxt">Frage und Antwort automatisch vorlesen</span></label>
       <p class="hint" id="lnSetupInfo"></p>
@@ -917,6 +929,20 @@ const local = {
   get(k,d){ try{ const v = localStorage.getItem("meinlat_"+k); return v===null? d : JSON.parse(v);}catch(e){ return d; } },
   set(k,v){ try{ localStorage.setItem("meinlat_"+k, JSON.stringify(v)); }catch(e){} }
 };
+/* Farbmarkierung für Karten (persönlich, im Konto gespeichert) */
+const CARD_COLORS = [{k:"r",n:"Rot",c:"#d64541"},{k:"o",n:"Orange",c:"#ee8a2a"},{k:"y",n:"Gelb",c:"#e3b505"},{k:"g",n:"Grün",c:"#3f9d4c"},{k:"b",n:"Blau",c:"#3477db"},{k:"p",n:"Lila",c:"#8e5cc4"}];
+const colorOf = (kind, id)=> (state[kind+"color"] || {})[id] || "";
+function setColor(kind, id, k){ const key = kind+"color"; if(!state[key]) state[key] = {}; if(k) state[key][id] = k; else delete state[key][id]; savePrefs(); }
+function colorStyle(kind, id){ const c = CARD_COLORS.find(x=>x.k===colorOf(kind, id)); return c ? ` style="--cc:${c.c}"` : ""; }
+function colorBtnHtml(kind, id, open){
+  const cur = CARD_COLORS.find(x=>x.k===colorOf(kind, id));
+  const btn = `<button class="icon colbtn${cur?" on":""}" type="button" data-a="color" aria-expanded="${!!open}" aria-label="Farbe wählen" title="Farbe markieren"><span class="cdot" style="${cur?`background:${cur.c};border-color:${cur.c}`:""}"></span></button>`;
+  if(!open) return btn;
+  return btn + `<span class="cpal" role="group" aria-label="Farbe">` + CARD_COLORS.map(c=>`<button type="button" class="cpick${cur&&cur.k===c.k?" sel":""}" data-col="${c.k}" title="${c.n}" aria-label="${c.n}" style="background:${c.c}"></button>`).join("") + `<button type="button" class="cpick none" data-col="" title="Keine Farbe" aria-label="Keine Farbe">✕</button></span>`;
+}
+function colorOptions(){ return `<option value="">alle Farben</option>` + CARD_COLORS.map(c=>`<option value="${c.k}">● ${c.n}</option>`).join("") + `<option value="-">ohne Farbe</option>`; }
+const colorMatch = (kind, id, f)=> !f || (f === "-" ? !colorOf(kind, id) : colorOf(kind, id) === f);
+let colorPick = null;   // Karte, deren Farbauswahl offen ist
 function markIn(kind, id){ const m = state[kind+"mark"]; return !!(m && m[id]); }
 function setMarkIn(kind, id, on){ const k = kind+"mark"; if(!state[k]) state[k] = {}; if(on) state[k][id] = 1; else delete state[k][id]; savePrefs(); }
 const isMarked = id=> markIn("v", id);
@@ -1644,7 +1670,7 @@ function applyPrefs(d){
   if(d.claudeModel === "sonnet" || d.claudeModel === "haiku") state.claudeModel = d.claudeModel;
   if(typeof d.claudeWs === "string") state.claudeWs = d.claudeWs;
   if(d.vknown && typeof d.vknown === "object") state.vknown = d.vknown;
-  ["vknown","vmark","qmark","tmark","tknown","qknown","qorder","torder"].forEach(k=>{ if(d[k] && typeof d[k] === "object") state[k] = prefsDirty ? Object.assign({}, d[k], state[k]) : d[k]; });
+  ["vknown","vmark","qmark","tmark","tknown","qknown","qorder","torder","qcolor","tcolor"].forEach(k=>{ if(d[k] && typeof d[k] === "object") state[k] = prefsDirty ? Object.assign({}, d[k], state[k]) : d[k]; });
   if(d.coll && Array.isArray(d.coll.vok) && Array.isArray(d.coll.q)){ state.coll = d.coll; local.set("coll", d.coll); if(typeof renderQ === "function") renderQ(); }
   $("mode").value = state.mode; $("rate").value = state.rate; $("sayDe").value = state.sayDe;
   loadVoices(); render();
@@ -1690,7 +1716,7 @@ async function loadPrefs(){
   if(prefsDirty || !(data && data.data)) savePrefs(); else writeShared();
 }
 function prefsData(){
-  return {voices:state.voices, mode:state.mode, rate:state.rate, sayDe:state.sayDe, say:state.say, coll:state.coll, claudeKey:state.claudeKey||"", claudeModel:state.claudeModel||"sonnet", claudeWs:state.claudeWs||"", vknown:state.vknown||{}, vmark:state.vmark||{}, qmark:state.qmark||{}, tmark:state.tmark||{}, tknown:state.tknown||{}, qknown:state.qknown||{}, ...(isReader ? {say:{}, qorder:{}, torder:{}} : {qorder:state.qorder||{}, torder:state.torder||{}})};
+  return {voices:state.voices, mode:state.mode, rate:state.rate, sayDe:state.sayDe, say:state.say, coll:state.coll, claudeKey:state.claudeKey||"", claudeModel:state.claudeModel||"sonnet", claudeWs:state.claudeWs||"", vknown:state.vknown||{}, vmark:state.vmark||{}, qmark:state.qmark||{}, tmark:state.tmark||{}, tknown:state.tknown||{}, qknown:state.qknown||{}, qcolor:state.qcolor||{}, tcolor:state.tcolor||{}, ...(isReader ? {say:{}, qorder:{}, torder:{}} : {qorder:state.qorder||{}, torder:state.torder||{}})};
 }
 async function writePrefs(){
   prefsTimer = null; if(!session) return;
@@ -1791,7 +1817,7 @@ function kwList(s){ return String(s||"").split(/[,;\n]+/).map(x=>x.trim()).filte
 function kwChips(s){ return kwList(s).map(k=>`<span class="kw">${esc(k)}</span>`).join(""); }
 const QNOCAT = "Ohne Kapitel";
 let questions = [], qReady = false;
-const qState = { q:"", cat:"alle", onlyOpen:false, onlyMarked:false, arrange:false, open:new Set(), editing:null, confirmDel:null };
+const qState = { q:"", cat:"alle", onlyOpen:false, onlyMarked:false, arrange:false, color:"", open:new Set(), editing:null, confirmDel:null };
 
 function sanitize(html){
   if(window.DOMPurify) return DOMPurify.sanitize(String(html||""), {FORBID_ATTR:["contenteditable"]});
@@ -1939,7 +1965,7 @@ function qFiltered(){
   return questions.filter(q=>
     (qState.cat==="alle" || (q.cat||QNOCAT)===qState.cat) &&
     (!qState.onlyOpen || !q.known) &&
-    (!qState.onlyMarked || markIn("q", q.id)) &&
+    (!qState.onlyMarked || markIn("q", q.id)) && colorMatch("q", q.id, qState.color) &&
     (!t || norm(htmlToText(q.q_html)).includes(t) || norm(htmlToText(q.a_html)).includes(t) || norm(q.keywords||"").includes(t)));
 }
 function renderQChips(cats){
@@ -1966,7 +1992,7 @@ function renderQ(){
   if(!questions.length){ out.innerHTML = `<div class="empty q-empty"><b>Noch keine Prüfungsfragen</b>Klick auf „+ Neue Frage“ oder importiere deine Fragen aus einer Excel- oder PDF-Datei.</div>`; return; }
   const list = qFiltered();
   if(!list.length){ out.innerHTML = `<div class="empty q-empty"><b>Nichts gefunden</b>Keine Frage passt zu deiner Auswahl.</div>`; return; }
-  const searching = !!qState.q.trim() || qState.onlyMarked;
+  const searching = !!qState.q.trim() || qState.onlyMarked || !!qState.color;
   const groups = cats.filter(c=>list.some(q=>(q.cat||QNOCAT)===c));
   groups.forEach(c=>{
   const items = applyOrder(list.filter(q=>(q.cat||QNOCAT)===c), "q", c);
@@ -1982,7 +2008,7 @@ function renderQ(){
   items.forEach((q, qi)=>{
     if(qState.editing === q.id){ editorInline($("qEditor"), box); return; }
     const open = qState.open.has(q.id), confirming = qState.confirmDel === q.id;
-    const st = document.createElement("article"); const qm = markIn("q", q.id); st.className = "stone" + (q.known ? " known" : "") + (qm ? " marked" : "") + (kwSel && kwSel.has(q.id) ? " kwpicked" : "");
+    const st = document.createElement("article"); const qm = markIn("q", q.id); st.className = "stone" + (q.known ? " known" : "") + (qm ? " marked" : "") + (colorOf("q", q.id) ? " colored" : "") + (kwSel && kwSel.has(q.id) ? " kwpicked" : "");
     st.innerHTML = `<div class="st-head">${kwSel ? `<label class="st-sel"><input type="checkbox" data-kwpick ${kwSel.has(q.id)?"checked":""}> auswählen${q.keywords ? " <small>(hat schon Stichwörter)</small>" : ""}</label>` : ""}<span class="st-cat"></span><button type="button" class="st-known${q.known?" on":""}" title="Als gewusst markieren">${q.known?"✓ gewusst":"offen"}</button></div>
       <div class="st-q ql-editor rich"></div>
       ${q.keywords ? `<div class="st-kw" ${open?"":"hidden"}><span class="kw-lbl">Stichwörter</span>${kwChips(q.keywords)}</div>` : ""}
@@ -1991,6 +2017,7 @@ function renderQ(){
         <button type="button" class="st-toggle">${open?"Antwort verbergen":"Antwort zeigen"}</button>
         <button class="icon st-read" type="button" aria-label="Frage und Antwort vorlesen" title="Vorlesen">🔊</button>
         ${qState.arrange ? arrowsHtml(qi===0, qi===items.length-1) : ""}
+        ${colorBtnHtml("q", q.id, colorPick === "q:"+q.id)}
         <button class="icon mark" type="button" data-a="mark" aria-pressed="${qm}" aria-label="${qm?"Markierung entfernen":"Markieren"}" title="${qm?"Markierung entfernen":"Markieren"}">!</button>
         ${confirming
           ? `<button class="confirm" type="button" data-a="really">Löschen</button><button class="icon" type="button" data-a="cancel" aria-label="Abbrechen">✕</button>`
@@ -2002,6 +2029,8 @@ function renderQ(){
     st.querySelector(".st-toggle").onclick = ()=>{ open ? qState.open.delete(q.id) : qState.open.add(q.id); renderQ(); };
     st.querySelector(".st-read").onclick = ()=> readQuestions([q]);
     st.dataset.qid = q.id;
+    { const cc = CARD_COLORS.find(x=>x.k===colorOf("q", st.dataset.qid)); if(cc) st.style.setProperty("--cc", cc.c); }
+    st.querySelectorAll("[data-col]").forEach(b=> b.onclick = e=>{ e.stopPropagation(); setColor("q", st.dataset.qid, b.dataset.col); colorPick = null; renderQ(); });
     st.querySelector(".st-known").onclick = ()=> setKnown(q, !q.known);
     if(kwSel) st.querySelector("[data-kwpick]").onchange = e=>{ e.target.checked ? kwSel.add(q.id) : kwSel.delete(q.id); st.classList.toggle("kwpicked", e.target.checked); kwBarUpdate(); renderKwCatBtns(); };
     if(qState.arrange){ st.classList.add("arranging"); makeDraggable(st, "q", c, q.id, renderQ, ()=>questions); }
@@ -2009,6 +2038,7 @@ function renderQ(){
       if(b.dataset.a==="up" || b.dataset.a==="down"){ const up = b.dataset.a==="up", nb = items[qi + (up?-1:1)]; if(nb && placeItem("q", questions, c, q.id, nb.id, !up)) renderQ(); return; }
       const a = b.dataset.a;
       if(a==="mark"){ setMarkIn("q", q.id, !qm); renderQ(); return; }
+      if(a==="color"){ colorPick = colorPick === "q:"+q.id ? null : "q:"+q.id; renderQ(); return; }
       if(a==="edit"){ qState.confirmDel=null; openEditor(q); }
       if(a==="del"){ qState.confirmDel=q.id; renderQ(); }
       if(a==="cancel"){ qState.confirmDel=null; renderQ(); }
@@ -2039,6 +2069,8 @@ async function setKnown(q, val){
 $("qQ").addEventListener("input", e=>{ qState.q = e.target.value; renderQ(); });
 $("qOnlyOpen").onchange = e=>{ qState.onlyOpen = e.target.checked; renderQ(); };
 $("qArrange").onclick = e=>{ qState.arrange = !qState.arrange; e.currentTarget.setAttribute("aria-pressed", qState.arrange); e.currentTarget.textContent = qState.arrange ? "✓ Anordnen beenden" : "⇅ Anordnen"; if(qState.arrange) flash("Verschiebe die Fragen mit ▲ ▼ oder zieh sie am Computer mit der Maus. Die Reihenfolge wird gespeichert."); renderQ(); };
+$("qColor").innerHTML = colorOptions(); $("lnColor").innerHTML = colorOptions();
+$("qColor").onchange = e=>{ qState.color = e.target.value; renderQ(); };
 $("qOnlyMarked").onchange = e=>{ qState.onlyMarked = e.target.checked; renderQ(); };
 
 /* ================= Lernmodus ================= */
@@ -2058,7 +2090,8 @@ function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.rand
 function lnPanel(id){ ["lnSetup","lnRun","lnEnd"].forEach(p=> $(p).hidden = p!==id); }
 function lnSelection(){
   const c = $("lnCatSel").value, only = $("lnOnlyOpen").checked, mk = $("lnOnlyMarked").checked, X = LX();
-  const sel = X.items().filter(q=>(c==="alle"||(q.cat||X.nocat())===c) && (!only||!X.known(q)) && (!mk||markIn(L.kind, q.id)));
+  const fc = $("lnColor").value;
+  const sel = X.items().filter(q=>(c==="alle"||(q.cat||X.nocat())===c) && (!only||!X.known(q)) && (!mk||markIn(L.kind, q.id)) && colorMatch(L.kind, q.id, fc));
   return X.cats().flatMap(cat=> applyOrder(sel.filter(q=>(q.cat||X.nocat())===cat), L.kind, cat));
 }
 function lnMarkBtn(){
@@ -2081,7 +2114,7 @@ function openLearn(cat, kind){
   const sel = $("lnCatSel");
   sel.innerHTML = `<option value="alle">${T.all}</option>` + X.cats().map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join("");
   sel.value = typeof cat === "string" ? cat : S.cat; if(!sel.value) sel.value = "alle";
-  $("lnOnlyOpen").checked = !!S.onlyOpen; $("lnOnlyMarked").checked = !!S.onlyMarked;
+  $("lnOnlyOpen").checked = !!S.onlyOpen; $("lnOnlyMarked").checked = !!S.onlyMarked; $("lnColor").value = S.color || "";
   lnSetupInfo(); lnPanel("lnSetup");
   $("lnProg").textContent = ""; $("lnBarFill").style.width = "0";
   $("learn").hidden = false; document.body.style.overflow = "hidden";
@@ -2122,7 +2155,7 @@ function finishLearn(){
   $("lnRepeat").hidden = !no; lnPanel("lnEnd");
 }
 $("qLearn").onclick = ()=> openLearn();
-$("lnCatSel").onchange = lnSetupInfo; $("lnOnlyOpen").onchange = lnSetupInfo; $("lnOnlyMarked").onchange = lnSetupInfo;
+$("lnCatSel").onchange = lnSetupInfo; $("lnOnlyOpen").onchange = lnSetupInfo; $("lnOnlyMarked").onchange = lnSetupInfo; $("lnColor").onchange = lnSetupInfo;
 $("lnMark").onclick = e=>{ e.stopPropagation(); lnMark(); };
 $("lnStart").onclick = ()=>{
   startDeck(lnSelection());
@@ -2428,7 +2461,7 @@ const TSELF = ()=> tHasImg ? "id,cat,title,body_html,created_at,img" : "id,cat,t
 const TIMG_HINT = "Für Bilder auf Karten fehlt noch die Einrichtung. Führe in Supabase die Datei themen-bild-tabelle.sql aus (SQL Editor → New query → Run) und lade die Seite neu.";
 const TNOCAT = "Ohne Kategorie";
 let topics = [], tReady = false, tLoadError = "";
-const tState = { q:"", cat:"alle", onlyMarked:false, arrange:false, open:new Set(), editing:null, confirmDel:null };
+const tState = { q:"", cat:"alle", onlyMarked:false, arrange:false, color:"", open:new Set(), editing:null, confirmDel:null };
 const TTABLE_HINT = "Die Tabelle für Themenbereiche fehlt noch. Führe in Supabase die Datei themen-einrichten.sql aus (SQL Editor → New query → Run) und lade die Seite neu.";
 const tMissing = err=> /topics|relation|does not exist|schema cache|delete_topic/i.test((err && err.message) || "");
 
@@ -2530,7 +2563,7 @@ function tFiltered(){
   const q = norm(tState.q.trim());
   return topics.filter(t=>
     (tState.cat==="alle" || (t.cat||TNOCAT)===tState.cat) &&
-    (!tState.onlyMarked || markIn("t", t.id)) &&
+    (!tState.onlyMarked || markIn("t", t.id)) && colorMatch("t", t.id, tState.color) &&
     (!q || norm(t.title).includes(q) || norm(htmlToText(t.body_html)).includes(q)));
 }
 function renderTChips(cats){
@@ -2556,7 +2589,7 @@ function renderT(){
   if(!topics.length){ out.innerHTML = `<div class="empty"><b>Noch keine Karten</b>Klick auf „+ Neue Karte“, gib eine Kategorie, einen Titel und den Inhalt ein.</div>`; return; }
   const list = tFiltered();
   if(!list.length){ out.innerHTML = `<div class="empty"><b>Nichts gefunden</b>Keine Karte passt zu deiner Suche.</div>`; return; }
-  const searching = !!tState.q.trim() || tState.onlyMarked;
+  const searching = !!tState.q.trim() || tState.onlyMarked || !!tState.color;
   const groups = cats.filter(c=>list.some(t=>(t.cat||TNOCAT)===c));
   groups.forEach(c=>{
     const items = applyOrder(list.filter(t=>(t.cat||TNOCAT)===c), "t", c);
@@ -2593,7 +2626,7 @@ function renderT(){
     items.forEach((t, tIdx)=>{
       if(tState.editing === t.id){ editorInline($("tEditor"), box); return; }
       const open = tState.open.has(t.id), confirming = tState.confirmDel === t.id;
-      const card = document.createElement("article"); const tm = markIn("t", t.id); card.className = "stone tcard" + (tm ? " marked" : "");
+      const card = document.createElement("article"); const tm = markIn("t", t.id); card.className = "stone tcard" + (tm ? " marked" : "") + (colorOf("t", t.id) ? " colored" : "");
       const src = t.img ? (imgUrls[t.img] || "") : "";
       card.innerHTML = `<div class="t-head"><h3 class="t-title"></h3>${src && !open ? `<img class="t-mini" alt="" src="${esc(src)}">` : ""}</div>
         ${src ? `<div class="t-media" ${open?"":"hidden"}><button type="button" class="t-img" aria-label="Bild vergrößern"><img alt="" src="${esc(src)}"></button></div>` : ""}
@@ -2602,6 +2635,7 @@ function renderT(){
           <button type="button" class="st-toggle">${open?"Inhalt verbergen":"Inhalt zeigen"}</button>
           <button class="icon st-read" type="button" aria-label="Titel und Inhalt vorlesen" title="Vorlesen">🔊</button>
           ${tState.arrange ? arrowsHtml(tIdx===0, tIdx===items.length-1) : ""}
+          ${colorBtnHtml("t", t.id, colorPick === "t:"+t.id)}
           <button class="icon mark" type="button" data-a="mark" aria-pressed="${tm}" aria-label="${tm?"Markierung entfernen":"Markieren"}" title="${tm?"Markierung entfernen":"Markieren"}">!</button>
           ${confirming
             ? `<button class="confirm" type="button" data-a="really">Löschen</button><button class="icon" type="button" data-a="cancel" aria-label="Abbrechen">✕</button>`
@@ -2614,12 +2648,15 @@ function renderT(){
       card.querySelector(".t-head").onclick = tog;
       const ti = card.querySelector(".t-img"); if(ti) ti.onclick = ()=> openImage(src, t.title, "");
       card.dataset.tid = t.id;
+    { const cc = CARD_COLORS.find(x=>x.k===colorOf("t", card.dataset.tid)); if(cc) card.style.setProperty("--cc", cc.c); }
+    card.querySelectorAll("[data-col]").forEach(b=> b.onclick = e=>{ e.stopPropagation(); setColor("t", card.dataset.tid, b.dataset.col); colorPick = null; renderT(); });
       card.querySelector(".st-read").onclick = ()=> readTopics([t]);
       if(tState.arrange){ card.classList.add("arranging"); makeDraggable(card, "t", c, t.id, renderT, ()=>topics); }
       card.querySelectorAll("[data-a]").forEach(b=> b.onclick = async ()=>{
         if(b.dataset.a==="up" || b.dataset.a==="down"){ const up = b.dataset.a==="up", nb = items[tIdx + (up?-1:1)]; if(nb && placeItem("t", topics, c, t.id, nb.id, !up)) renderT(); return; }
         const a = b.dataset.a;
         if(a==="mark"){ setMarkIn("t", t.id, !tm); renderT(); return; }
+        if(a==="color"){ colorPick = colorPick === "t:"+t.id ? null : "t:"+t.id; renderT(); return; }
         if(a==="edit"){ tState.confirmDel=null; openTopicEditor(t); }
         if(a==="del"){ tState.confirmDel=t.id; renderT(); }
         if(a==="cancel"){ tState.confirmDel=null; renderT(); }
@@ -2642,6 +2679,8 @@ function renderT(){
 }
 $("tArrange").onclick = e=>{ tState.arrange = !tState.arrange; e.currentTarget.setAttribute("aria-pressed", tState.arrange); e.currentTarget.textContent = tState.arrange ? "✓ Anordnen beenden" : "⇅ Anordnen"; if(tState.arrange) flash("Verschiebe die Karten mit ▲ ▼ oder zieh sie am Computer mit der Maus. Die Reihenfolge wird gespeichert."); renderT(); };
 $("tLearn").onclick = ()=> openLearn(null, "t");
+$("tColor").innerHTML = colorOptions();
+$("tColor").onchange = e=>{ tState.color = e.target.value; renderT(); };
 $("tOnlyMarked").onchange = e=>{ tState.onlyMarked = e.target.checked; renderT(); };
 $("tQ").addEventListener("input", e=>{ tState.q = e.target.value; renderT(); });
 document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="visible" && session && tReady && !tState.editing) loadTopics(); });
