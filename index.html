@@ -1256,6 +1256,8 @@ function start(url, key){
   sb.auth.onAuthStateChange((ev, s)=>{
     const same = session && s && s.user.id===session.user.id;
     if(same){ session = s; return; }
+    // Abmelden oder Kontowechsel: Seite neu laden, damit nichts vom vorherigen Konto (KI-Schlüssel, Markierungen …) im Speicher bleibt
+    if(session){ session = null; location.reload(); return; }
     setTimeout(()=>applySession(s), 0);
   });
 }
