@@ -315,6 +315,12 @@ body.readonly .cat-img-tools,body.readonly .ueber-tools,body.readonly .ph-edit,b
 .mem-ai h3{font-size:13px;letter-spacing:.04em;text-transform:uppercase;margin:10px 0 4px}.mem-ai h3:first-child{margin-top:0}
 .mem-ai ul{margin:0;padding-left:20px}.mem-ai .ok{color:#2e7d32}.mem-ai .miss{color:#b23c17}.mem-ai .err{color:#8a5a00}
 .mem-score{font-weight:700}
+.mem-mic{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:8px}
+#memMic[aria-pressed="true"]{background:#b23c17;border-color:#b23c17;color:#fff;animation:micPulse 1.4s ease-in-out infinite}
+@keyframes micPulse{50%{box-shadow:0 0 0 6px rgba(178,60,23,.18)}}
+@media (prefers-reduced-motion: reduce){ #memMic[aria-pressed="true"]{animation:none} }
+.mem-live{font-size:13.5px;color:var(--muted);font-style:italic;min-width:0;overflow-wrap:anywhere}
+.mem-live.err{color:#b23c17;font-style:normal}
 @media (max-width:760px){ .mem-card.compare .mem-body{grid-template-columns:1fr} .mem-q{font-size:19px} }
 .w-img.dragging{outline:2px dashed var(--accent);outline-offset:4px;border-radius:8px}
 .v-imgs{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:12px}
@@ -918,7 +924,8 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
     <div class="mem-body">
       <section class="mem-orig" id="memOrigWrap"><div class="mem-lbl">Original</div><div class="ql-editor rich" id="memOrig"></div></section>
       <section class="mem-own" id="memOwnWrap"><div class="mem-lbl" id="memOwnLbl">Deine Zusammenfassung aus dem Gedächtnis</div>
-        <textarea id="memText" rows="9" placeholder="Schreib hier alles auf, was du noch weißt – Stichpunkte reichen."></textarea></section>
+        <div class="mem-mic"><button type="button" class="btn" id="memMic" aria-pressed="false">🎤 Laut sagen</button><span class="mem-live" id="memLive" aria-live="polite"></span></div>
+        <textarea id="memText" rows="9" placeholder="Schreib hier alles auf, was du noch weißt – Stichpunkte reichen. Oder tippe auf „🎤 Laut sagen“ und erzähl es wie in der mündlichen Prüfung."></textarea></section>
     </div>
     <div class="mem-ai" id="memAi" hidden></div>
     <div id="memTips"></div>
@@ -3498,21 +3505,23 @@ const memKey = it=> M.kind + ":" + it.id;
 function memItem(){ return M.list[M.i]; }
 function memOrigText(it){ return M.kind === "q" ? htmlToText(it.a_html) : htmlToText(it.body_html); }
 function openMem(kind, list, i){ M.kind = kind; M.list = list.slice(); M.i = i; M.phase = "read"; stopAll(); memRender(); $("memDlg").hidden = false; document.body.style.overflow = "hidden"; }
-function closeMem(){ memSave(); $("memDlg").hidden = true; document.body.style.overflow = ""; }
+function closeMem(){ micStop(); memSave(); $("memDlg").hidden = true; document.body.style.overflow = ""; }
 function memSave(){ const it = memItem(); if(it) M.texts.set(memKey(it), $("memText").value); }
 function memRender(){
+  micStop();
   const it = memItem(); if(!it) return closeMem();
   const ph = M.phase, isQ = M.kind === "q";
   $("memCat").textContent = it.cat || (isQ ? QNOCAT : TNOCAT);
   if(isQ) $("memTitle").innerHTML = sanitize(it.q_html); else $("memTitle").textContent = it.title;
   $("memOrig").innerHTML = sanitize(isQ ? it.a_html : it.body_html) + (!isQ && it.img && imgUrls[it.img] ? `<p><img class="ln-timg" alt="" src="${esc(imgUrls[it.img])}"></p>` : "");
   $("memText").value = M.texts.get(memKey(it)) || "";
-  $("memStep").textContent = ph === "read" ? "1 · Lesen" : ph === "write" ? "2 · Aus dem Gedächtnis schreiben" : "3 · Vergleichen";
+  $("memStep").textContent = ph === "read" ? "1 · Lesen" : ph === "write" ? "2 · Aus dem Gedächtnis schreiben oder sprechen" : "3 · Vergleichen";
   $("memProg").textContent = M.list.length > 1 ? `Karte ${M.i+1} von ${M.list.length}` : "";
   $("memOrigWrap").hidden = ph === "write";
   $("memOwnWrap").hidden = ph === "read";
   document.querySelector(".mem-card").classList.toggle("compare", ph === "compare");
   $("memText").readOnly = false;
+  $("memMic").hidden = !MicRec; $("memLive").textContent = ""; $("memLive").className = "mem-live";
   $("memWrite").hidden = ph !== "read"; $("memCompare").hidden = ph !== "write";
   $("memAiBtn").hidden = ph !== "compare"; $("memAgain").hidden = ph !== "compare";
   $("memPrev").hidden = M.list.length < 2; $("memNext").hidden = M.list.length < 2;
@@ -3531,6 +3540,41 @@ $("memPrev").onclick = ()=>{ memSave(); if(M.i > 0){ M.i--; M.phase = "read"; me
 $("memNext").onclick = ()=>{ memSave(); if(M.i < M.list.length-1){ M.i++; M.phase = "read"; memRender(); } };
 $("memClose").onclick = closeMem;
 $("memText").addEventListener("input", memSave);
+/* Spracheingabe (Transkription) für die mündliche Prüfung – Browser-Spracherkennung, nichts wird gespeichert */
+const MicRec = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+let mic = null, micOn = false;
+function micSet(on){ micOn = on; const b = $("memMic"); b.setAttribute("aria-pressed", on); b.textContent = on ? "■ Aufnahme beenden" : "🎤 Laut sagen"; if(!on) $("memLive").textContent = ""; }
+function micStop(){ if(!micOn) return; micSet(false); try{ mic && mic.stop(); }catch(e){} }
+function micAppend(txt){
+  txt = txt.trim(); if(!txt) return;
+  const ta = $("memText"); const cur = ta.value;
+  ta.value = cur + (cur && !/\s$/.test(cur) ? " " : "") + txt.charAt(0).toUpperCase() + txt.slice(1) + ".";
+  ta.scrollTop = ta.scrollHeight; memSave();
+}
+function micStart(){
+  if(!MicRec) return;
+  mic = new MicRec(); mic.lang = "de-AT"; mic.continuous = true; mic.interimResults = true;
+  mic.onresult = e=>{
+    let live = "";
+    for(let i = e.resultIndex; i < e.results.length; i++){
+      const r = e.results[i];
+      if(r.isFinal) micAppend(r[0].transcript); else live += r[0].transcript;
+    }
+    $("memLive").className = "mem-live"; $("memLive").textContent = live ? "… " + live : (micOn ? "Ich höre zu …" : "");
+  };
+  mic.onerror = e=>{
+    if(e.error === "no-speech" || e.error === "aborted") return;
+    micSet(false);
+    $("memLive").className = "mem-live err";
+    $("memLive").textContent = e.error === "not-allowed" || e.error === "service-not-allowed"
+      ? "Das Mikrofon ist blockiert. Erlaube es über das Schloss-Symbol links in der Adresszeile und versuch es nochmal."
+      : e.error === "network" ? "Die Spracherkennung braucht Internet. Prüfe deine Verbindung."
+      : "Die Spracherkennung hat nicht geklappt (" + e.error + ").";
+  };
+  mic.onend = ()=>{ if(micOn){ try{ mic.start(); }catch(e){ micSet(false); } } };   // nach Sprechpausen automatisch weiter zuhören
+  try{ mic.start(); micSet(true); $("memLive").textContent = "Ich höre zu …"; }catch(e){ micSet(false); }
+}
+$("memMic").onclick = ()=>{ if(micOn) micStop(); else micStart(); };
 document.addEventListener("keydown", e=>{ if(!$("memDlg").hidden && e.key === "Escape") closeMem(); });
 function memList(arr, cls){ return arr && arr.length ? `<ul class="${cls}">` + arr.map(x=>`<li>${esc(String(x))}</li>`).join("") + "</ul>" : `<p class="hint">–</p>`; }
 $("memAiBtn").onclick = async ()=>{
@@ -3549,6 +3593,7 @@ Regeln:
 - "abgedeckt": wichtige Punkte des Originals, die sie richtig wiedergegeben hat (sinngemäß reicht, eigene Worte sind gut).
 - "fehlt": wichtige Punkte aus dem Original, die fehlen – konkret und kurz, mit dem Fachbegriff.
 - "fehler": Aussagen, die falsch oder ungenau sind, jeweils mit kurzer Richtigstellung. Rechtschreibung ignorieren.
+- Die Zusammenfassung kann auch gesprochen und automatisch transkribiert sein: falsch erkannte Wörter, fehlende Satzzeichen oder verhörte Fachbegriffe (z. B. lateinische Wörter) wohlwollend als das gemeinte Wort lesen und nicht als Fehler werten.
 - "abdeckung": grobe Schätzung in Prozent, wie viel vom Wesentlichen enthalten ist (0–100).
 - "tipp": ein Satz, worauf sie sich beim nächsten Versuch konzentrieren soll (z. B. eine Merkhilfe).
 - Beurteile nur anhand des Originals, ergänze keine Inhalte, die nicht im Original stehen.
