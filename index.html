@@ -449,7 +449,29 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
   #printArea .p-q{font-weight:600;margin:4pt 0 8pt}
   #printArea .p-a{border-top:1px dashed #bbb;padding-top:8pt}
   #printArea .rich.ql-editor{color:#000;font-size:11pt}
+  /* Karteikarten */
+  body.printing #printArea.cards *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #printArea.cards .pc{box-sizing:border-box;border:1.2pt solid #9aa;border-radius:8pt;padding:var(--pad) calc(var(--pad) * 1.2);min-height:var(--ch);display:flex;flex-direction:column;break-after:page;page-break-after:always;position:relative;font-size:var(--fs)}
+  #printArea.cards .pc:last-child{break-after:auto;page-break-after:auto}
+  #printArea.cards .pc.col{border-left:6pt solid var(--cc)}
+  #printArea.cards .pc-head{display:flex;justify-content:space-between;gap:8pt;font-size:calc(var(--fs) * .72);text-transform:uppercase;letter-spacing:.06em;color:#667;margin-bottom:6pt}
+  #printArea.cards .pc-mark{color:#c0392b;font-weight:800}
+  #printArea.cards .pc-q{font-weight:600;font-size:calc(var(--fs) * 1.12)}
+  #printArea.cards .pc.front{justify-content:flex-start}
+  #printArea.cards .pc.front .pc-q{flex:1;display:flex;flex-direction:column;justify-content:center;text-align:center;font-size:calc(var(--fs) * 1.45);padding:0 6%}
+  #printArea.cards .pc.front .pc-q.title{font-family:var(--f-display);font-size:calc(var(--fs) * 1.8)}
+  #printArea.cards .pc-sep{border-top:1pt dashed #aab;margin:8pt 0}
+  #printArea.cards .pc-kw{font-size:calc(var(--fs) * .85);margin:0 0 6pt}
+  #printArea.cards .pc-kw span{display:inline-block;background:#e3f1ec;color:#1d5c4d;border-radius:99pt;padding:1pt 6pt;margin:1pt 3pt 1pt 0}
+  #printArea.cards .pc-img{max-width:100%;max-height:calc(var(--ch) * .45);display:block;margin:6pt auto 0;border-radius:4pt}
+  #printArea.cards .ql-editor{height:auto;overflow:visible;padding:0;white-space:normal;color:#000;font-size:var(--fs);line-height:1.38}
+  #printArea.cards .ql-editor p,#printArea.cards .ql-editor li{margin:0 0 2pt}
+  #printArea.cards .ql-editor table{border-collapse:collapse;width:100%;margin:4pt 0}
+  #printArea.cards .ql-editor td{border:1px solid #999;padding:2pt 4pt;vertical-align:top}
 }
+.cd-chaps{display:flex;flex-direction:column;gap:6px;max-height:34vh;overflow:auto;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.cd-links{font-size:13px;margin-top:4px}
+#cardDlg .field{display:flex;flex-direction:column;gap:6px}
 </style>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/quill@2.0.2/dist/quill.snow.css">
 </head>
@@ -597,7 +619,7 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
       <button class="btn" type="button" id="qExportBtn" aria-haspopup="menu" aria-expanded="false">Exportieren ▾</button>
       <div class="menu" id="qExportMenu" role="menu" hidden>
         <button type="button" role="menuitem" data-x="xlsx">Als Excel-Datei (.xlsx)</button>
-        <button type="button" role="menuitem" data-x="pdf">Als PDF (über Drucken)</button>
+        <button type="button" role="menuitem" data-x="pdf">Als PDF-Karteikarten …</button>
       </div>
     </div>
   </div>
@@ -655,7 +677,7 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
   <p class="lede">Halte Wissen zu einzelnen Themen auf Karten fest, mit Titel und frei formatierbarem Inhalt, geordnet nach Kategorien.</p>
 </div></header>
 <div class="wrap">
-  <div class="qtools"><button class="btn primary" type="button" id="tNew">+ Neue Karte</button><button class="btn" type="button" id="tLearn">▶ Lernmodus starten</button><button class="btn" type="button" id="tArrange" aria-pressed="false" title="Reihenfolge der Karten selbst festlegen">⇅ Anordnen</button><button class="btn" type="button" id="tAi">✨ Aus PDF erstellen (KI)</button><input type="file" id="tAiFile" accept=".pdf,application/pdf" hidden></div>
+  <div class="qtools"><button class="btn primary" type="button" id="tNew">+ Neue Karte</button><button class="btn" type="button" id="tLearn">▶ Lernmodus starten</button><button class="btn" type="button" id="tExport" title="Karten als PDF-Karteikarten exportieren">PDF exportieren</button><button class="btn" type="button" id="tArrange" aria-pressed="false" title="Reihenfolge der Karten selbst festlegen">⇅ Anordnen</button><button class="btn" type="button" id="tAi">✨ Aus PDF erstellen (KI)</button><input type="file" id="tAiFile" accept=".pdf,application/pdf" hidden></div>
   <form class="entry qeditor" id="tEditor" hidden autocomplete="off">
     <h2 id="tEdTitle">Neue Karte</h2>
     <div class="t-fields">
@@ -851,6 +873,28 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
   </div>
 </div>
 
+<div class="modal" id="cardDlg" hidden role="dialog" aria-modal="true" aria-labelledby="cardDlgTitle">
+  <div class="modal-card">
+    <h2 id="cardDlgTitle">Als Karteikarten exportieren (PDF)</h2>
+    <div class="field"><span class="flabel" id="cdChapLbl">Kapitel</span>
+      <div class="cd-chaps" id="cdChaps" role="group" aria-labelledby="cdChapLbl"></div>
+      <div class="cd-links"><button type="button" class="linkbtn" id="cdAll">alle auswählen</button> · <button type="button" class="linkbtn" id="cdNone">keine</button></div>
+    </div>
+    <div class="field"><span class="flabel">Aufbau jeder Karte</span>
+      <label class="chk"><input type="radio" name="cdLayout" value="one" checked> <span id="cdOneTxt">Frage und Antwort auf einer Seite</span></label>
+      <label class="chk"><input type="radio" name="cdLayout" value="two"> <span id="cdTwoTxt">Vorderseite (Frage) und Rückseite (Antwort) auf getrennten Seiten – für beidseitigen Druck</span></label>
+    </div>
+    <div class="field"><label for="cdSize">Kartengröße</label>
+      <select id="cdSize"><option value="A6">A6 quer – klassische Karteikarte (14,8 × 10,5 cm)</option><option value="A5" selected>A5 quer (21 × 14,8 cm)</option><option value="A4">A4 hoch</option></select>
+    </div>
+    <label class="chk" id="cdKwWrap"><input type="checkbox" id="cdKw" checked> Stichwörter mitdrucken</label>
+    <label class="chk"><input type="checkbox" id="cdFiltered"> nur Karten, die gerade angezeigt werden (Suche, Rufzeichen, Farbe …)</label>
+    <p class="hint" id="cdInfo"></p>
+    <p class="hint">Im Druckfenster bei „Ziel“ bzw. „Drucker“ <b>Als PDF speichern</b> wählen. Am iPhone: im Druckfenster auf <b>Teilen</b> tippen und „In Dateien sichern“ wählen.</p>
+    <div class="row-end"><button type="button" class="btn" id="cdCancel">Abbrechen</button><button type="button" class="btn primary" id="cdGo">PDF erstellen</button></div>
+  </div>
+</div>
+<style id="cdPageStyle"></style>
 <div id="printArea" aria-hidden="true"></div>
 
 <div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="Bild"><button type="button" class="lb-close" aria-label="Schließen">✕</button><img id="lbImg" alt=""><div class="lb-cap" id="lbCap"></div></div>
@@ -2453,7 +2497,7 @@ $("qExportMenu").querySelectorAll("[data-x]").forEach(b=> b.onclick = ()=>{
   const list = qFiltered();
   if(!list.length){ qMsg("Es gibt keine Fragen zum Exportieren.", true); return; }
   if(b.dataset.x === "xlsx") exportXlsx(list);
-  else { qMsg("Wähle im Druckfenster als Drucker „Als PDF speichern“."); exportPdf(list); }
+  else openCardExport("q");
 });
 route();
 </script>
@@ -3268,6 +3312,90 @@ hlBar.addEventListener("click", async e=>{
     flash(color ? "Markiert." : "Markierung entfernt.");
   }catch(err){ flash(writeError(err), true); }
 });
+
+
+/* ================= Export als PDF-Karteikarten (Prüfungsfragen und Themenbereiche) ================= */
+let cdKind = "q";
+const CD_SIZES = {A6:{page:"148mm 105mm", ch:"91mm", fs:"9.5pt", pad:"8pt"}, A5:{page:"210mm 148mm", ch:"133mm", fs:"11pt", pad:"12pt"}, A4:{page:"210mm 297mm", ch:"276mm", fs:"12pt", pad:"16pt"}};
+function cdItems(kind){ return kind === "q" ? questions : topics; }
+function cdCats(kind){ return kind === "q" ? qCats() : tCats(); }
+function cdNocat(kind){ return kind === "q" ? QNOCAT : TNOCAT; }
+function cdSelected(){
+  const kind = cdKind, nocat = cdNocat(kind);
+  const cats = [...$("cdChaps").querySelectorAll("input:checked")].map(i=>i.value);
+  const base = $("cdFiltered").checked ? (kind === "q" ? qFiltered() : tFiltered()) : cdItems(kind);
+  return cats.flatMap(c=> applyOrder(base.filter(x=>(x.cat||nocat)===c), kind, c).map((x,i)=>({x, c, n:i+1})));
+}
+function cdInfo(){ const n = cdSelected().length; $("cdInfo").textContent = n ? `${n} ${n===1?"Karte":"Karten"} werden exportiert.` : "Wähle mindestens ein Kapitel mit Karten aus."; $("cdGo").disabled = !n; }
+function openCardExport(kind){
+  cdKind = kind === "t" ? "t" : "q";
+  const S = cdKind === "q" ? qState : tState, cats = cdCats(cdKind);
+  if(!cats.length){ flash("Es gibt noch keine Karten zum Exportieren.", true); return; }
+  $("cardDlgTitle").textContent = cdKind === "q" ? "Prüfungsfragen als Karteikarten (PDF)" : "Themenkarten als Karteikarten (PDF)";
+  $("cdOneTxt").textContent = cdKind === "q" ? "Frage und Antwort auf einer Seite" : "Titel und Inhalt auf einer Seite";
+  $("cdTwoTxt").textContent = cdKind === "q" ? "Vorderseite (Frage) und Rückseite (Antwort) auf getrennten Seiten – für beidseitigen Druck" : "Vorderseite (Titel) und Rückseite (Inhalt) auf getrennten Seiten – für beidseitigen Druck";
+  $("cdKwWrap").hidden = cdKind !== "q";
+  const pre = S.cat && S.cat !== "alle" ? S.cat : null;
+  $("cdChaps").innerHTML = "";
+  cats.forEach(c=>{
+    const n = cdItems(cdKind).filter(x=>(x.cat||cdNocat(cdKind))===c).length;
+    const l = document.createElement("label"); l.className = "chk";
+    l.innerHTML = `<input type="checkbox"> <span></span>`;
+    l.querySelector("input").value = c; l.querySelector("input").checked = !pre || pre === c;
+    l.querySelector("span").textContent = `${c} (${n})`;
+    l.querySelector("input").onchange = cdInfo;
+    $("cdChaps").appendChild(l);
+  });
+  $("cdFiltered").checked = false; cdInfo();
+  $("cardDlg").hidden = false; document.body.style.overflow = "hidden"; $("cdGo").focus();
+}
+function closeCardExport(){ $("cardDlg").hidden = true; document.body.style.overflow = ""; }
+$("cdAll").onclick = ()=>{ $("cdChaps").querySelectorAll("input").forEach(i=>i.checked = true); cdInfo(); };
+$("cdNone").onclick = ()=>{ $("cdChaps").querySelectorAll("input").forEach(i=>i.checked = false); cdInfo(); };
+$("cdFiltered").onchange = cdInfo;
+$("cdCancel").onclick = closeCardExport;
+$("cardDlg").addEventListener("click", e=>{ if(e.target === $("cardDlg")) closeCardExport(); });
+$("tExport").onclick = ()=> openCardExport("t");
+function cdCard(cls, head, inner){
+  const d = document.createElement("div"); d.className = "pc " + cls;
+  d.innerHTML = `<div class="pc-head"><span class="pc-l"></span><span class="pc-r"></span></div>` + inner;
+  d.querySelector(".pc-l").textContent = head[0]; d.querySelector(".pc-r").innerHTML = head[1] || "";
+  return d;
+}
+$("cdGo").onclick = ()=>{
+  const items = cdSelected(); if(!items.length) return;
+  const kind = cdKind, two = document.querySelector('input[name="cdLayout"]:checked').value === "two";
+  const size = CD_SIZES[$("cdSize").value] || CD_SIZES.A5, withKw = kind === "q" && $("cdKw").checked;
+  $("cdPageStyle").textContent = `@media print{ @page{ size:${size.page}; margin:7mm } }`;
+  const pa = $("printArea"); pa.className = "cards"; pa.innerHTML = "";
+  pa.style.setProperty("--ch", size.ch); pa.style.setProperty("--fs", size.fs); pa.style.setProperty("--pad", size.pad);
+  items.forEach(({x, c, n})=>{
+    const label = (kind === "q" ? "Frage " : "Karte ") + n + " · " + c;
+    const mk = markIn(kind, x.id) ? `<span class="pc-mark">!</span>` : "";
+    const cc = CARD_COLORS.find(k=>k.k === colorOf(kind, x.id));
+    const front = kind === "q" ? `<div class="pc-q ql-editor rich">${sanitize(x.q_html)}</div>` : `<div class="pc-q title"></div>`;
+    const kwHtml = withKw && (x.keywords||"").trim() ? `<div class="pc-kw">${kwList(x.keywords).map(k=>`<span>${esc(k)}</span>`).join("")}</div>` : "";
+    const img = kind === "t" && x.img && imgUrls[x.img] ? `<img class="pc-img" alt="" src="${esc(imgUrls[x.img])}">` : "";
+    const back = kwHtml + `<div class="pc-a ql-editor rich">${sanitize(kind === "q" ? x.a_html : x.body_html)}</div>` + img;
+    const fill = el=>{ if(cc){ el.classList.add("col"); el.style.setProperty("--cc", cc.c); } const t = el.querySelector(".pc-q.title"); if(t) t.textContent = x.title; return el; };
+    if(two){
+      pa.appendChild(fill(cdCard("front", [label, mk], front)));
+      pa.appendChild(fill(cdCard("back", [label + (kind === "q" ? " · Antwort" : ""), mk], back)));
+    } else {
+      pa.appendChild(fill(cdCard("one", [label, mk], front + `<div class="pc-sep"></div>` + back)));
+    }
+  });
+  closeCardExport();
+  const imgs = [...pa.querySelectorAll("img")].filter(i=>!i.complete);
+  const go = ()=>{
+    document.body.classList.add("printing");
+    const done = ()=>{ document.body.classList.remove("printing"); pa.className = ""; window.removeEventListener("afterprint", done); };
+    window.addEventListener("afterprint", done);   // Druckansicht bleibt bis nach dem Drucken bestehen (wichtig für Safari/iPhone)
+    setTimeout(()=> window.print(), 80);
+  };
+  if(imgs.length){ let left = imgs.length; const one = ()=>{ if(--left <= 0) go(); }; imgs.forEach(i=>{ i.onload = i.onerror = one; }); setTimeout(()=>{ if(left > 0){ left = 0; go(); } }, 4000); }
+  else go();
+};
 
 /* ================= Stichwörter (auch mit KI) ================= */
 function lnShowKw(){ if($("lnKw").innerHTML){ $("lnKw").hidden = false; $("lnKwBtn").hidden = true; } }
