@@ -316,6 +316,8 @@ body.readonly .cat-img-tools,body.readonly .ueber-tools,body.readonly .ph-edit,b
 .mem-ai ul{margin:0;padding-left:20px}.mem-ai .ok{color:#2e7d32}.mem-ai .miss{color:#b23c17}.mem-ai .err{color:#8a5a00}
 .mem-score{font-weight:700}
 @media (max-width:760px){ .mem-card.compare .mem-body{grid-template-columns:1fr} .mem-q{font-size:19px} }
+.w-img.dragging{outline:2px dashed var(--accent);outline-offset:4px;border-radius:8px}
+.v-img{display:block;max-width:100%;max-height:240px;margin:12px auto 0;border-radius:10px}
 .kwbar{border:1px solid var(--accent);background:var(--accent-soft);border-radius:12px;padding:12px 14px;margin:10px 0;display:flex;flex-direction:column;gap:10px}
 .kwbar-btns{display:flex;flex-wrap:wrap;gap:8px}
 .st-sel{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--accent);margin-right:auto;cursor:pointer}
@@ -1583,10 +1585,26 @@ function editRow(w){
   r.innerHTML = `<input id="ed-lat-${esc(w.id)}" aria-label="Latein"><input id="ed-de-${esc(w.id)}" aria-label="Deutsch"><input id="ed-cat-${esc(w.id)}" aria-label="Kapitel" list="cats" placeholder="Kapitel"><input id="ed-grp-${esc(w.id)}" aria-label="Überkapitel" list="vgroups" placeholder="Überkapitel (optional)" title="Überkapitel – leer lassen für ein Kapitel ohne Überkapitel">
     <div class="acts"><button class="btn" type="button" data-a="hear" aria-label="Anhören">▶</button><button class="btn primary" type="submit">Speichern</button><button class="btn" type="button" data-a="x">Abbrechen</button></div>
     <span class="live-ph"></span>
-    <label class="say-row"><span>Eigene Aussprache <small>(optional, wird statt der automatischen vorgelesen)</small></span><input class="say-in" placeholder="z. B. Kok-zi-gis"></label>`;
+    <label class="say-row"><span>Eigene Aussprache <small>(optional, wird statt der automatischen vorgelesen)</small></span><input class="say-in" placeholder="z. B. Kok-zi-gis"></label>
+    <div class="img-pick w-img"><div class="img-prev" hidden><img alt="Bild zur Vokabel"><button type="button" class="x" aria-label="Bild entfernen">✕</button></div>
+      <button type="button" class="btn w-img-btn">Bild hinzufügen</button><input type="file" accept="image/*" hidden>
+      <span>optional · Bild zur Vokabel, auch mit Strg+V einfügen oder hierher ziehen</span></div>`;
   const [il,id,ic,iu]=r.querySelectorAll("input"); il.value=w.lat; id.value=w.de; ic.value=catLabel(w.cat||""); iu.value=parents[w.cat||""]||"";
   let newFile = null, removed = false;
   livePh(il, r.querySelector(".live-ph"));
+  { // Bild zur Vokabel
+    const box = r.querySelector(".w-img"), prev = box.querySelector(".img-prev"), pimg = prev.querySelector("img"), fin = box.querySelector("input[type=file]"), btn = box.querySelector(".w-img-btn");
+    const show = src=>{ prev.hidden = !src; if(src) pimg.src = src; btn.textContent = src ? "Bild ändern" : "Bild hinzufügen"; };
+    show(w.img ? imgUrls[w.img] || "" : "");
+    const take = f=>{ if(!f || !/^image\//.test(f.type)) return; if(!hasImgCol){ flash("Für Bilder fehlt noch die Spalte in der Datenbank (bilder-einrichten.sql).", true); return; } newFile = f; removed = false; show(URL.createObjectURL(f)); };
+    btn.onclick = ()=> fin.click();
+    fin.onchange = e=>{ take(e.target.files[0]); e.target.value = ""; };
+    prev.querySelector(".x").onclick = ()=>{ newFile = null; removed = true; show(""); };
+    r.addEventListener("paste", e=>{ const f = [...(e.clipboardData||{}).files||[]].find(x=>/^image\//.test(x.type)); if(f){ e.preventDefault(); take(f); } });
+    box.addEventListener("dragover", e=>{ e.preventDefault(); box.classList.add("dragging"); });
+    box.addEventListener("dragleave", ()=> box.classList.remove("dragging"));
+    box.addEventListener("drop", e=>{ e.preventDefault(); box.classList.remove("dragging"); take([...e.dataTransfer.files].find(x=>/^image\//.test(x.type))); });
+  }
   const sayIn = r.querySelector(".say-in"); sayIn.value = customSay(w.lat);
   sayIn.placeholder = "automatisch: " + respell(w.lat, state.mode);
   r.querySelector("[data-a=hear]").onclick=()=>playQueue([{el:null,l:il.value.trim()||w.lat,d:id.value.trim(),say:sayIn.value.trim()}]);
@@ -3079,7 +3097,7 @@ function vFace(w, side){
   return `<div class="v-de"></div>`;
 }
 function vFill(box, w, side){
-  box.innerHTML = vFace(w, side);
+  box.innerHTML = vFace(w, side) + (box.id === "vlBack" && w.img && imgUrls[w.img] ? `<img class="v-img" alt="" src="${esc(imgUrls[w.img])}">` : "");
   if(side === "lat"){ box.querySelector(".v-lat").textContent = w.lat; box.querySelector(".v-say").onclick = e=>{ e.stopPropagation(); vSay(w); }; }
   else box.querySelector(".v-de").textContent = w.de;
 }
