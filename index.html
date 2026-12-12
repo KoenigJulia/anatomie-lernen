@@ -323,6 +323,13 @@ body.readonly .cat-img-tools,body.readonly .ueber-tools,body.readonly .ph-edit,b
 .v-img{display:block;max-width:100%;max-height:260px;margin:0 auto;border-radius:10px;cursor:zoom-in}
 .v-imgs figcaption{font-size:11px;color:var(--muted);margin-top:4px;text-transform:uppercase;letter-spacing:.05em}
 @media (max-width:760px){ .v-imgs.two figure{max-width:100%} }
+.tips{margin:0 14px 10px;border:1px solid color-mix(in srgb,var(--accent) 35%,var(--line));border-radius:10px;background:var(--accent-soft);padding:6px 12px;font-size:14px}
+.tips summary{cursor:pointer;font-weight:600;color:var(--accent);padding:4px 0}
+.tips ul{margin:4px 0 6px;padding-left:18px}.tips li{margin:4px 0}
+.tip-meta{font-size:12px;color:var(--muted);font-weight:600}
+.tip-miss{font-size:13px;color:#b23c17;margin-top:2px}
+.tip-saved{color:var(--accent);font-weight:600;margin:8px 0 0}
+#lnTips .tips,#memTips .tips{margin:12px 0 0}
 .kwbar{border:1px solid var(--accent);background:var(--accent-soft);border-radius:12px;padding:12px 14px;margin:10px 0;display:flex;flex-direction:column;gap:10px}
 .kwbar-btns{display:flex;flex-wrap:wrap;gap:8px}
 .st-sel{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--accent);margin-right:auto;cursor:pointer}
@@ -800,6 +807,7 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
         <div class="la" id="lnAwrap" hidden>
           <div class="ldiv" id="lnADiv">Antwort</div>
           <div class="ql-editor rich" id="lnA"></div>
+          <div id="lnTips"></div>
         </div>
       </div>
       <div class="lctrl">
@@ -907,6 +915,7 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
         <textarea id="memText" rows="9" placeholder="Schreib hier alles auf, was du noch weißt – Stichpunkte reichen."></textarea></section>
     </div>
     <div class="mem-ai" id="memAi" hidden></div>
+    <div id="memTips"></div>
     <div class="mem-actions">
       <button type="button" class="btn primary" id="memWrite">Jetzt aus dem Gedächtnis schreiben</button>
       <button type="button" class="btn primary" id="memCompare">Vergleichen</button>
@@ -1015,6 +1024,38 @@ function colorBtnHtml(kind, id, open){
 function colorOptions(){ return `<option value="">alle Farben</option>` + CARD_COLORS.map(c=>`<option value="${c.k}">● ${c.n}</option>`).join("") + `<option value="-">ohne Farbe</option>`; }
 const colorMatch = (kind, id, f)=> !f || (f === "-" ? !colorOf(kind, id) : colorOf(kind, id) === f);
 let colorPick = null;   // Karte, deren Farbauswahl offen ist
+/* KI-Tipps aus dem Gedächtnis-Modus (nur Besitzerin, eigene Tabelle ai_tips) */
+const aiTips = new Map(); let tipsOk = true;
+const tipKey = (kind, id)=> kind + ":" + id;
+async function loadTips(){
+  aiTips.clear(); if(isReader || !session) return;
+  const {data, error} = await sb.from("ai_tips").select("kind,item_id,entries").limit(10000);
+  if(error){ tipsOk = !/ai_tips|relation|schema cache|does not exist/i.test(error.message||""); return; }
+  (data||[]).forEach(r=> aiTips.set(tipKey(r.kind, r.item_id), Array.isArray(r.entries) ? r.entries : []));
+  if(typeof renderQ === "function" && qReady) renderQ(); if(typeof renderT === "function" && tReady) renderT();
+}
+async function saveTips(kind, id, entries){
+  const {error} = await sb.from("ai_tips").upsert({user_id:session.user.id, kind, item_id:id, entries, updated_at:new Date().toISOString()}, {onConflict:"user_id,kind,item_id"});
+  if(error){ if(/ai_tips|relation|schema cache|does not exist/i.test(error.message||"")){ tipsOk = false; throw new Error("Für gespeicherte KI-Tipps fehlt noch die Tabelle. Führe in Supabase die Datei ki-tipps-einrichten.sql aus."); } throw error; }
+  if(entries.length) aiTips.set(tipKey(kind, id), entries); else aiTips.delete(tipKey(kind, id));
+}
+function tipsHtml(kind, id){
+  if(isReader) return "";
+  const list = aiTips.get(tipKey(kind, id)); if(!list || !list.length) return "";
+  const items = list.slice().reverse().map(e=>{
+    const d = e.d ? new Date(e.d).toLocaleDateString("de-AT", {day:"numeric", month:"numeric"}) : "";
+    return `<li><span class="tip-meta">${esc(d)}${e.p != null ? " · " + esc(String(e.p)) + " %" : ""}</span> ${esc(e.t || "")}${e.f && e.f.length ? `<div class="tip-miss">Fehlte: ${e.f.map(x=>esc(String(x))).join(" · ")}</div>` : ""}</li>`;
+  }).join("");
+  return `<details class="tips" data-tips="${esc(kind)}:${esc(id)}"><summary>🎯 Meine KI-Tipps (${list.length})</summary><ul>${items}</ul><button type="button" class="linkbtn tip-clear">Tipps zu dieser Karte löschen</button></details>`;
+}
+async function clearTips(kind, id){ try{ await saveTips(kind, id, []); flash("Tipps gelöscht."); }catch(e){ flash(writeError(e), true); } }
+document.addEventListener("click", e=>{
+  const b = e.target.closest(".tip-clear"); if(!b) return;
+  const d = b.closest("[data-tips]"); if(!d) return;
+  const [kind, ...rest] = d.dataset.tips.split(":"); const id = rest.join(":");
+  if(!b.dataset.sure){ b.dataset.sure = "1"; b.textContent = "Wirklich alle Tipps zu dieser Karte löschen?"; return; }
+  clearTips(kind, id).then(()=>{ if(kind === "q") renderQ(); else renderT(); $("lnTips").innerHTML = ""; $("memTips").innerHTML = ""; });
+});
 function markIn(kind, id){ const m = state[kind+"mark"]; return !!(m && m[id]); }
 function setMarkIn(kind, id, on){ const k = kind+"mark"; if(!state[k]) state[k] = {}; if(on) state[k][id] = 1; else delete state[k][id]; savePrefs(); }
 const isMarked = id=> markIn("v", id);
@@ -1787,6 +1828,7 @@ async function detectRole(){
   document.body.classList.toggle("readonly", isReader);
   if(isReader){ await loadShared(); overlayKnown(); }
   else if(prefsLoaded) writeShared();
+  if(!isReader) loadTips();
   render(); if(typeof renderQ === "function" && qReady) renderQ(); if(typeof renderT === "function" && tReady) renderT();
   updateProfile();
 }
@@ -2090,6 +2132,7 @@ function renderQ(){
     st.innerHTML = `<div class="st-head"><span class="st-cat"></span><button type="button" class="st-known${q.known?" on":""}" title="Als gewusst markieren">${q.known?"✓ gewusst":"offen"}</button></div>
       <div class="st-q ql-editor rich"></div>
       <div class="st-a ql-editor rich" ${open?"":"hidden"}></div>
+      ${open ? tipsHtml("q", q.id) : ""}
       <div class="st-foot">
         <button type="button" class="st-toggle">${open?"Antwort verbergen":"Antwort zeigen"}</button>
         <button class="icon st-mem" type="button" aria-label="Aus dem Gedächtnis zusammenfassen" title="Aus dem Gedächtnis zusammenfassen">🧠</button>
@@ -2208,7 +2251,7 @@ function showCard(){
   const q = L.deck[L.i]; L.shown = false;
   const X = LX();
   $("lnCat").textContent = q.cat || X.nocat();
-  $("lnQ").innerHTML = X.front(q); $("lnA").innerHTML = X.back(q);
+  $("lnQ").innerHTML = X.front(q); $("lnA").innerHTML = X.back(q); $("lnTips").innerHTML = tipsHtml(L.kind, q.id);
   $("lnAwrap").hidden = true; $("lnShow").hidden = false; $("lnRate").hidden = true;
   $("lnProg").textContent = `${L.i+1} / ${L.deck.length}`;
   $("lnBarFill").style.width = (L.i / L.deck.length * 100) + "%";
@@ -2708,6 +2751,7 @@ function renderT(){
       card.innerHTML = `<div class="t-head"><h3 class="t-title"></h3>${src && !open ? `<img class="t-mini" alt="" src="${esc(src)}">` : ""}</div>
         ${src ? `<div class="t-media" ${open?"":"hidden"}><button type="button" class="t-img" aria-label="Bild vergrößern"><img alt="" src="${esc(src)}"></button></div>` : ""}
         <div class="st-a ql-editor rich" ${open?"":"hidden"}></div>
+        ${open ? tipsHtml("t", t.id) : ""}
         <div class="st-foot">
           <button type="button" class="st-toggle">${open?"Inhalt verbergen":"Inhalt zeigen"}</button>
           <button class="icon st-mem" type="button" aria-label="Aus dem Gedächtnis zusammenfassen" title="Aus dem Gedächtnis zusammenfassen">🧠</button>
@@ -3463,6 +3507,7 @@ function memRender(){
   $("memPrev").hidden = M.list.length < 2; $("memNext").hidden = M.list.length < 2;
   $("memPrev").disabled = M.i === 0; $("memNext").disabled = M.i >= M.list.length - 1;
   const fb = M.fb.get(memKey(it));
+  $("memTips").innerHTML = ph === "compare" ? tipsHtml(M.kind, it.id) : "";
   $("memAi").hidden = !(ph === "compare" && fb); if(ph === "compare" && fb) $("memAi").innerHTML = fb;
   $("memOwnLbl").textContent = ph === "compare" ? "Deine Zusammenfassung – ergänze, was gefehlt hat" : "Deine Zusammenfassung aus dem Gedächtnis";
   if(ph === "write") setTimeout(()=> $("memText").focus(), 30);
@@ -3520,8 +3565,17 @@ ${own}`;
       <h3 class="err">Falsch oder ungenau</h3>${memList(r.fehler, "err")}
       <h3 class="ok">Schon gewusst</h3>${memList(r.abgedeckt, "ok")}
       ${r.tipp ? `<p><b>Tipp:</b> ${esc(String(r.tipp))}</p>` : ""}`;
-    M.fb.set(memKey(it), html);
-    if(memItem() === it){ $("memAi").innerHTML = html; }
+    let saved = "";
+    if(!isReader && session){
+      const entry = {d:new Date().toISOString(), p:pct, t:String(r.tipp||"").trim(), f:(r.fehlt||[]).map(x=>String(x)).slice(0,6)};
+      if(entry.t || entry.f.length){
+        try{ await saveTips(M.kind, it.id, (aiTips.get(tipKey(M.kind, it.id)) || []).concat([entry])); saved = `<p class="tip-saved">✓ Tipp zur Karte gespeichert – du findest ihn unter „Meine KI-Tipps“.</p>`; }
+        catch(e){ saved = `<p class="msg err">${esc(writeError(e))}</p>`; }
+      }
+    }
+    M.fb.set(memKey(it), html + saved);
+    if(memItem() === it){ $("memAi").innerHTML = html + saved; $("memTips").innerHTML = tipsHtml(M.kind, it.id); }
+    if(M.kind === "q") renderQ(); else renderT();
   }catch(e){ $("memAi").innerHTML = `<p class="msg err"></p>`; $("memAi").querySelector("p").textContent = aiErrorText(e); }
   finally{ b.disabled = false; b.textContent = "✨ KI-Rückmeldung"; }
 };
