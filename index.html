@@ -282,7 +282,7 @@ body{margin:0}
 .stone.drop-before{box-shadow:0 -3px 0 var(--accent)}
 .stone.drop-after{box-shadow:0 3px 0 var(--accent)}
 #qArrange[aria-pressed="true"],#tArrange[aria-pressed="true"]{background:var(--accent);color:#fff;border-color:var(--accent)}
-body.readonly #entry,body.readonly #seedBox,body.readonly #bakeBox,body.readonly #qNew,body.readonly #qImport,body.readonly #qArrange,body.readonly #qKwAll,body.readonly #qKwBar,
+body.readonly #entry,body.readonly #seedBox,body.readonly #bakeBox,body.readonly #qNew,body.readonly #qImport,body.readonly #qArrange,
 body.readonly #tNew,body.readonly #tAi,body.readonly #tArrange,body.readonly [data-a=edit],body.readonly [data-a=del],body.readonly [data-a=up],body.readonly [data-a=down],body.readonly [data-add],
 body.readonly .cat-img-tools,body.readonly .ueber-tools,body.readonly #pmAi,body.readonly .ph-edit,body.readonly #qEditor,body.readonly #tEditor{display:none!important}
 .stone.colored{border-color:color-mix(in srgb,var(--cc) 55%,var(--line));background:color-mix(in srgb,var(--cc) 9%,var(--surface))}
@@ -302,15 +302,7 @@ body.readonly .cat-img-tools,body.readonly .ueber-tools,body.readonly #pmAi,body
 .st-sel{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--accent);margin-right:auto;cursor:pointer}
 .st-sel input{width:18px;height:18px;accent-color:var(--accent)}
 .st-sel small{font-weight:400;color:var(--muted)}
-.stone.kwpicked{outline:2px solid var(--accent);outline-offset:-1px}
-#qKwAll[aria-pressed="true"]{background:var(--accent);color:#fff;border-color:var(--accent)}
-.kw{display:inline-block;padding:2px 9px;margin:2px 4px 2px 0;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:13px;font-weight:600}
-.kw-lbl{display:block;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
-.st-kw{border-top:1px dashed var(--line);padding:10px 14px;background:var(--bg)}
-.st-kw + .st-a{border-top:0;padding-top:4px}
 .ln-kw{margin:10px 0 4px}.ln-kwbtn{margin-top:8px}
-.kw-row{display:flex;gap:8px;flex-wrap:wrap}.kw-row input{flex:1 1 260px}
-.kw-field .opt{font-weight:400;color:var(--muted)}
 .st-q{padding:8px 14px 12px;font-weight:500;min-width:0;overflow-wrap:anywhere}
 .st-a{border-top:1px dashed var(--line);padding:12px 14px;background:var(--bg);min-width:0;overflow-wrap:anywhere}
 .st-foot{display:flex;align-items:center;gap:4px;padding:8px 12px 10px 18px;border-top:1px solid var(--line);margin-top:auto}
@@ -615,7 +607,6 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
     <button class="btn" type="button" id="qLearn">▶ Lernmodus starten</button>
     <button class="btn" type="button" id="qImport">Importieren (Excel / PDF)</button>
     <button class="btn" type="button" id="qArrange" aria-pressed="false" title="Reihenfolge der Fragen selbst festlegen">⇅ Anordnen</button>
-    <button class="btn" type="button" id="qKwAll" title="Fragen auswählen und mit KI Stichwörter erzeugen">✨ Stichwörter erzeugen</button>
     <input type="file" id="qFile" accept=".xlsx,.xls,.ods,.csv,.pdf" hidden>
     <div class="menu-wrap">
       <button class="btn" type="button" id="qExportBtn" aria-haspopup="menu" aria-expanded="false">Exportieren ▾</button>
@@ -631,9 +622,6 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
     <div class="field qcat-field"><label for="qCat">Kapitel / Thema</label><input id="qCat" list="qcats" placeholder="z. B. Wirbelsäule"></div>
     <div class="field"><span class="flabel">Frage</span><div id="qEdQ" class="rte"></div></div>
     <div class="field"><span class="flabel">Antwort</span><div id="qEdA" class="rte rte-a"></div></div>
-    <div class="field kw-field"><label for="qKw">Stichwörter <span class="opt">(durch Komma getrennt)</span></label>
-      <div class="kw-row"><input id="qKw" placeholder="z. B. Schutz, Stoffaustausch, Wärmeregulation"><button type="button" class="btn" id="qKwAi">✨ Aus Antwort erzeugen</button></div>
-    </div>
     <div class="row-end">
       <span class="msg" id="qEdMsg" role="status"></span>
       <button type="button" class="btn" id="qCancel">Abbrechen</button>
@@ -655,17 +643,6 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
   <div class="qcollbar" id="qCollBar" hidden>
     <button class="btn" id="qCollAll" type="button">Alle einklappen</button>
     <button class="btn" id="qAnsAll" type="button">Alle Antworten zeigen</button>
-  </div>
-  <div class="kwbar" id="qKwBar" hidden>
-    <div class="kwbar-txt"><b>Stichwörter mit KI erzeugen:</b> Hak die Fragen an, für die Stichwörter erstellt werden sollen. <span id="qKwInfo"></span></div>
-    <label class="chk"><input type="checkbox" id="qKwOnlyEmpty" checked> nur für Fragen erzeugen, die noch keine Stichwörter haben (vorhandene bleiben unverändert)</label>
-    <div class="kwbar-btns">
-      <button class="btn" type="button" id="qKwSelEmpty">Alle ohne Stichwörter</button>
-      <button class="btn" type="button" id="qKwSelAll">Alle angezeigten</button>
-      <button class="btn" type="button" id="qKwSelNone">Auswahl leeren</button>
-      <button class="btn primary" type="button" id="qKwGo" disabled>✨ Erzeugen</button>
-      <button class="btn" type="button" id="qKwCancel">Abbrechen</button>
-    </div>
   </div>
   <div class="chips" id="qChips" role="group" aria-label="Kapitel filtern"></div>
   <div id="qOut" class="qgroups"></div>
@@ -794,8 +771,6 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
       <div class="lcard" id="lnCard">
         <div class="lcat-row"><div class="lcat" id="lnCat"></div><span class="ln-btns"><button type="button" class="btn v-mark ln-mark" id="lnMark">! Markieren <kbd>M</kbd></button><button type="button" class="btn ln-read" id="lnRead" title="Vorlesen (Taste V)">🔊 Vorlesen</button></span></div>
         <div class="ql-editor rich lq" id="lnQ"></div>
-        <button type="button" class="linkbtn ln-kwbtn" id="lnKwBtn" hidden>Stichwörter als Hinweis zeigen <kbd>H</kbd></button>
-        <div class="ln-kw" id="lnKw" hidden></div>
         <div class="la" id="lnAwrap" hidden>
           <div class="ldiv" id="lnADiv">Antwort</div>
           <div class="ql-editor rich" id="lnA"></div>
@@ -889,7 +864,6 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
     <div class="field"><label for="cdSize">Kartengröße</label>
       <select id="cdSize"><option value="A6">A6 quer – klassische Karteikarte (14,8 × 10,5 cm)</option><option value="A5" selected>A5 quer (21 × 14,8 cm)</option><option value="A4">A4 hoch</option></select>
     </div>
-    <label class="chk" id="cdKwWrap"><input type="checkbox" id="cdKw" checked> Stichwörter mitdrucken</label>
     <label class="chk"><input type="checkbox" id="cdFiltered"> nur Karten, die gerade angezeigt werden (Suche, Rufzeichen, Farbe …)</label>
     <p class="hint" id="cdInfo"></p>
     <p class="hint">Im Druckfenster bei „Ziel“ bzw. „Drucker“ <b>Als PDF speichern</b> wählen. Am iPhone: im Druckfenster auf <b>Teilen</b> tippen und „In Dateien sichern“ wählen.</p>
@@ -1858,12 +1832,7 @@ document.addEventListener("click", e=>{
 });
 
 /* ================= Prüfungsfragen: Daten ================= */
-let QSEL = "id,cat,q_html,a_html,known,keywords,created_at";
-let kwOk = true;
-let kwSel = null;   // Set der ausgewählten Fragen, solange die Stichwort-Auswahl aktiv ist
-const KW_HINT = "Für Stichwörter fehlt noch eine Spalte in der Datenbank. Führe in Supabase die Datei stichwoerter-einrichten.sql aus (SQL Editor → New query → Run) und lade die Seite neu.";
-function kwList(s){ return String(s||"").split(/[,;\n]+/).map(x=>x.trim()).filter(Boolean); }
-function kwChips(s){ return kwList(s).map(k=>`<span class="kw">${esc(k)}</span>`).join(""); }
+const QSEL = "id,cat,q_html,a_html,known,created_at";
 const QNOCAT = "Ohne Kapitel";
 let questions = [], qReady = false;
 const qState = { q:"", cat:"alle", onlyOpen:false, onlyMarked:false, arrange:false, color:"", open:new Set(), editing:null, confirmDel:null };
@@ -1888,7 +1857,6 @@ const TABLE_HINT = "Die Tabelle für Prüfungsfragen fehlt noch. Führe in Supab
 
 async function loadQuestions(){
   let {data, error} = await sb.from("questions").select(QSEL).order("created_at", {ascending:true}).limit(5000);
-  if(error && /keywords/i.test(error.message||"")){ kwOk = false; QSEL = QSEL.replace("keywords,",""); ({data, error} = await sb.from("questions").select(QSEL).order("created_at", {ascending:true}).limit(5000)); }
   qReady = true;
   if(data) data = byCreated(data);
   if(error){ qLoadError = missingTable(error) ? TABLE_HINT : "Laden der Fragen fehlgeschlagen: " + error.message; renderQ(); return; }
@@ -1896,7 +1864,6 @@ async function loadQuestions(){
 }
 let qLoadError = "";
 async function saveQuestion(rec){
-  if(!kwOk) delete rec.keywords;
   const {data, error} = await sb.from("questions").upsert(rec, {onConflict:"id"}).select(QSEL);
   if(error){ if(missingTable(error)) fail({message:TABLE_HINT}); fail(error); }
   if(!data || !data.length) fail({message:"Die Datenbank hat die Frage nicht übernommen. Lade die Seite neu und versuche es nochmal."});
@@ -1908,7 +1875,7 @@ async function addQuestions(list){
   let n = 0;
   for(let i=0; i<list.length; i+=100){
     const ts = stamps(Math.min(100, list.length - i));
-    const part = list.slice(i, i+100).map((r,k)=>{ const x = {...r, created_at:ts[k]}; if(!kwOk) delete x.keywords; return x; });
+    const part = list.slice(i, i+100).map((r,k)=>{ const x = {...r, created_at:ts[k]}; delete x.keywords; return x; });
     const {data, error} = await sb.from("questions").insert(part).select(QSEL);
     if(error){ if(missingTable(error)) fail({message:TABLE_HINT}); fail(error); }
     data.forEach(r=>questions.push(r)); n += data.length;
@@ -1979,7 +1946,6 @@ function openEditor(q){
   $("qEdTitle").textContent = q ? "Frage bearbeiten" : "Neue Frage";
   $("qCat").value = q ? (q.cat||"") : ($("qCat").value || (qState.cat !== "alle" && qState.cat !== QNOCAT ? qState.cat : ""));
   edSet(edQ, q ? q.q_html : ""); edSet(edA, q ? q.a_html : "");
-  $("qKw").value = q ? (q.keywords||"") : "";
   $("qEdMsg").textContent = "";
   $("qEditor").hidden = false;
   renderQ();   // bestehende Frage: Formular steht jetzt an ihrer Stelle
@@ -1993,14 +1959,13 @@ $("qEditor").addEventListener("submit", async e=>{
   e.preventDefault();
   const qh = edGet(edQ), ah = edGet(edA);
   if(!qh){ $("qEdMsg").textContent = "Bitte gib eine Frage ein."; $("qEdMsg").className = "msg err"; return; }
-  const rec = {cat:$("qCat").value.trim(), q_html:qh, a_html:ah || "<p></p>", keywords:kwList($("qKw").value).join(", ")};
-  if(rec.keywords && !kwOk){ $("qEdMsg").textContent = KW_HINT; $("qEdMsg").className = "msg err"; return; }
+  const rec = {cat:$("qCat").value.trim(), q_html:qh, a_html:ah || "<p></p>"};
   const editing = qState.editing;
   if(editing && editing !== "new"){ rec.id = editing; const old = questions.find(x=>x.id===editing); rec.known = old ? old.known : false; }
   $("qSave").disabled = true;
   try{
     await saveQuestion(rec);
-    if(editing === "new"){ edSet(edQ,""); edSet(edA,""); $("qKw").value = ""; edQ.focus(); qMsg("Frage gespeichert. Du kannst gleich die nächste eingeben."); }
+    if(editing === "new"){ edSet(edQ,""); edSet(edA,""); edQ.focus(); qMsg("Frage gespeichert. Du kannst gleich die nächste eingeben."); }
     else { closeEditor(); qMsg("Änderung gespeichert."); }
     renderQ();
   }catch(err){ $("qEdMsg").textContent = writeError(err); $("qEdMsg").className = "msg err"; }
@@ -2015,7 +1980,7 @@ function qFiltered(){
     (qState.cat==="alle" || (q.cat||QNOCAT)===qState.cat) &&
     (!qState.onlyOpen || !q.known) &&
     (!qState.onlyMarked || markIn("q", q.id)) && colorMatch("q", q.id, qState.color) &&
-    (!t || norm(htmlToText(q.q_html)).includes(t) || norm(htmlToText(q.a_html)).includes(t) || norm(q.keywords||"").includes(t)));
+    (!t || norm(htmlToText(q.q_html)).includes(t) || norm(htmlToText(q.a_html)).includes(t)));
 }
 function renderQChips(cats){
   const box = $("qChips"); box.innerHTML = "";
@@ -2047,20 +2012,18 @@ function renderQ(){
   const items = applyOrder(list.filter(q=>(q.cat||QNOCAT)===c), "q", c);
   const coll = !searching && isColl("q", c);
   const sec = document.createElement("section"); sec.className = "cat qcat";
-  sec.innerHTML = `<div class="cat-head"><button class="cat-toggle" type="button" aria-expanded="${!coll}" title="${coll?"Kapitel aufklappen":"Kapitel zuklappen"}"><span class="chev" aria-hidden="true"></span><h2></h2></button><span class="n">${items.length} ${items.length===1?"Frage":"Fragen"} · ${items.filter(q=>q.known).length} gewusst</span><span class="grp-btns">${kwSel ? `<button class="btn" type="button" data-kwcat>${items.every(q=>kwSel.has(q.id)) ? "Kapitel abwählen" : "Kapitel auswählen"}</button>` : ""}<button class="btn" type="button" data-qplay>${playIcon} Abspielen</button><button class="btn" type="button" data-learn>Kapitel lernen</button></span></div><div class="stones"></div>`;
+  sec.innerHTML = `<div class="cat-head"><button class="cat-toggle" type="button" aria-expanded="${!coll}" title="${coll?"Kapitel aufklappen":"Kapitel zuklappen"}"><span class="chev" aria-hidden="true"></span><h2></h2></button><span class="n">${items.length} ${items.length===1?"Frage":"Fragen"} · ${items.filter(q=>q.known).length} gewusst</span><span class="grp-btns"><button class="btn" type="button" data-qplay>${playIcon} Abspielen</button><button class="btn" type="button" data-learn>Kapitel lernen</button></span></div><div class="stones"></div>`;
   sec.querySelector("h2").textContent = c;
   sec.querySelector(".cat-toggle").onclick = ()=>{ if(searching) return; setColl("q", [c], !coll); renderQ(); };
   sec.querySelector("[data-learn]").onclick = ()=> openLearn(c);
   sec.querySelector("[data-qplay]").onclick = ()=> readQuestions(items);
-  if(kwSel) sec.querySelector("[data-kwcat]").onclick = ()=>{ const all = items.every(q=>kwSel.has(q.id)); items.forEach(q=> all ? kwSel.delete(q.id) : kwSel.add(q.id)); renderQ(); kwBarUpdate(); };
   const box = sec.querySelector(".stones"); box.hidden = coll;
   items.forEach((q, qi)=>{
     if(qState.editing === q.id){ editorInline($("qEditor"), box); return; }
     const open = qState.open.has(q.id), confirming = qState.confirmDel === q.id;
-    const st = document.createElement("article"); const qm = markIn("q", q.id); st.className = "stone" + (q.known ? " known" : "") + (qm ? " marked" : "") + (colorOf("q", q.id) ? " colored" : "") + (kwSel && kwSel.has(q.id) ? " kwpicked" : "");
-    st.innerHTML = `<div class="st-head">${kwSel ? `<label class="st-sel"><input type="checkbox" data-kwpick ${kwSel.has(q.id)?"checked":""}> auswählen${q.keywords ? " <small>(hat schon Stichwörter)</small>" : ""}</label>` : ""}<span class="st-cat"></span><button type="button" class="st-known${q.known?" on":""}" title="Als gewusst markieren">${q.known?"✓ gewusst":"offen"}</button></div>
+    const st = document.createElement("article"); const qm = markIn("q", q.id); st.className = "stone" + (q.known ? " known" : "") + (qm ? " marked" : "") + (colorOf("q", q.id) ? " colored" : "");
+    st.innerHTML = `<div class="st-head"><span class="st-cat"></span><button type="button" class="st-known${q.known?" on":""}" title="Als gewusst markieren">${q.known?"✓ gewusst":"offen"}</button></div>
       <div class="st-q ql-editor rich"></div>
-      ${q.keywords ? `<div class="st-kw" ${open?"":"hidden"}><span class="kw-lbl">Stichwörter</span>${kwChips(q.keywords)}</div>` : ""}
       <div class="st-a ql-editor rich" ${open?"":"hidden"}></div>
       <div class="st-foot">
         <button type="button" class="st-toggle">${open?"Antwort verbergen":"Antwort zeigen"}</button>
@@ -2081,7 +2044,6 @@ function renderQ(){
     { const cc = CARD_COLORS.find(x=>x.k===colorOf("q", st.dataset.qid)); if(cc) st.style.setProperty("--cc", cc.c); }
     st.querySelectorAll("[data-col]").forEach(b=> b.onclick = e=>{ e.stopPropagation(); setColor("q", st.dataset.qid, b.dataset.col); colorPick = null; renderQ(); });
     st.querySelector(".st-known").onclick = ()=> setKnown(q, !q.known);
-    if(kwSel) st.querySelector("[data-kwpick]").onchange = e=>{ e.target.checked ? kwSel.add(q.id) : kwSel.delete(q.id); st.classList.toggle("kwpicked", e.target.checked); kwBarUpdate(); renderKwCatBtns(); };
     if(qState.arrange){ st.classList.add("arranging"); makeDraggable(st, "q", c, q.id, renderQ, ()=>questions); }
     st.querySelectorAll("[data-a]").forEach(b=> b.onclick = async ()=>{
       if(b.dataset.a==="up" || b.dataset.a==="down"){ const up = b.dataset.a==="up", nb = items[qi + (up?-1:1)]; if(nb && placeItem("q", questions, c, q.id, nb.id, !up)) renderQ(); return; }
@@ -2125,10 +2087,10 @@ $("qOnlyMarked").onchange = e=>{ qState.onlyMarked = e.target.checked; renderQ()
 /* ================= Lernmodus ================= */
 const L = { deck:[], i:0, shown:false, res:{}, source:[], kind:"q" };
 const LK = {
-  q:{ kw:q=>q.keywords||"", items:()=>questions, cats:()=>qCats(), nocat:()=>QNOCAT, known:q=>!!q.known, setKnown:(q,ok)=>setKnown(q,ok),
+  q:{ items:()=>questions, cats:()=>qCats(), nocat:()=>QNOCAT, known:q=>!!q.known, setKnown:(q,ok)=>setKnown(q,ok),
       front:q=>sanitize(q.q_html), back:q=>sanitize(q.a_html), frontText:q=>htmlToText(q.q_html), backText:q=>htmlToText(q.a_html),
       txt:{cat:"Kapitel", all:"Alle Kapitel", one:"Frage", many:"Fragen", open:"nur Fragen, die ich noch nicht gewusst habe", marked:"nur markierte Fragen (!)", auto:"Frage und Antwort automatisch vorlesen", show:"Antwort zeigen", div:"Antwort", empty:"Leg zuerst ein paar Prüfungsfragen an."} },
-  t:{ kw:()=>"", items:()=>topics, cats:()=>tCats(), nocat:()=>TNOCAT, known:t=>!!(state.tknown && state.tknown[t.id]),
+  t:{ items:()=>topics, cats:()=>tCats(), nocat:()=>TNOCAT, known:t=>!!(state.tknown && state.tknown[t.id]),
       setKnown:(t,ok)=>{ if(!state.tknown) state.tknown = {}; if(ok) state.tknown[t.id] = 1; else delete state.tknown[t.id]; savePrefs(); },
       front:t=>`<h2 class="ln-ttl">${esc(t.title)}</h2>`, back:t=>(t.img && imgUrls[t.img] ? `<p><img class="ln-timg" alt="" src="${esc(imgUrls[t.img])}"></p>` : "") + sanitize(t.body_html),
       frontText:t=>t.title, backText:t=>htmlToText(t.body_html),
@@ -2180,7 +2142,6 @@ function showCard(){
   const X = LX();
   $("lnCat").textContent = q.cat || X.nocat();
   $("lnQ").innerHTML = X.front(q); $("lnA").innerHTML = X.back(q);
-  const kw = X.kw(q); $("lnKw").innerHTML = kw ? `<span class="kw-lbl">Stichwörter</span>` + kwChips(kw) : ""; $("lnKw").hidden = true; $("lnKwBtn").hidden = !kw;
   $("lnAwrap").hidden = true; $("lnShow").hidden = false; $("lnRate").hidden = true;
   $("lnProg").textContent = `${L.i+1} / ${L.deck.length}`;
   $("lnBarFill").style.width = (L.i / L.deck.length * 100) + "%";
@@ -2468,7 +2429,7 @@ $("qFile").onchange = async e=>{
 /* ================= Export (Excel / PDF) ================= */
 async function exportXlsx(list){
   try{ await loadScript(XLSX_URL); }catch(err){ qMsg(err.message, true); return; }
-  const aoa = [["Kapitel","Frage","Antwort","Gewusst","Stichwörter"]].concat(list.map(q=>[q.cat||"", htmlToText(q.q_html), htmlToText(q.a_html), q.known?"ja":"", q.keywords||""]));
+  const aoa = [["Kapitel","Frage","Antwort","Gewusst"]].concat(list.map(q=>[q.cat||"", htmlToText(q.q_html), htmlToText(q.a_html), q.known?"ja":""]));
   const ws = XLSX.utils.aoa_to_sheet(aoa);
   ws["!cols"] = [{wch:20},{wch:55},{wch:80},{wch:9}];
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Prüfungsfragen");
@@ -3297,7 +3258,7 @@ hlBar.addEventListener("click", async e=>{
     if(st && st.dataset.qid){
       const q = questions.find(x=>x.id === st.dataset.qid); if(!q) return;
       const field = area.classList.contains("st-q") ? "q_html" : "a_html";
-      q[field] = html; await saveQuestion({id:q.id, cat:q.cat||"", q_html:q.q_html, a_html:q.a_html, known:!!q.known, keywords:q.keywords||""}); renderQ();
+      q[field] = html; await saveQuestion({id:q.id, cat:q.cat||"", q_html:q.q_html, a_html:q.a_html, known:!!q.known}); renderQ();
     } else if(st && st.dataset.tid){
       const t = topics.find(x=>x.id === st.dataset.tid); if(!t) return;
       t.body_html = html; await saveTopic({id:t.id, cat:t.cat||"", title:t.title, body_html:html}); renderT();
@@ -3305,7 +3266,7 @@ hlBar.addEventListener("click", async e=>{
       const it = L.deck[L.i]; if(!it) return;
       if(L.kind === "q"){
         const field = area.id === "lnQ" ? "q_html" : "a_html"; it[field] = html;
-        await saveQuestion({id:it.id, cat:it.cat||"", q_html:it.q_html, a_html:it.a_html, known:!!it.known, keywords:it.keywords||""});
+        await saveQuestion({id:it.id, cat:it.cat||"", q_html:it.q_html, a_html:it.a_html, known:!!it.known});
       } else {
         const tmp = document.createElement("div"); tmp.innerHTML = html; tmp.querySelectorAll("img.ln-timg").forEach(i=>{ const p = i.closest("p"); (p || i).remove(); });   // Kartenbild gehört nicht zum Text
         it.body_html = tmp.innerHTML; await saveTopic({id:it.id, cat:it.cat||"", title:it.title, body_html:it.body_html});
@@ -3336,7 +3297,6 @@ function openCardExport(kind){
   $("cardDlgTitle").textContent = cdKind === "q" ? "Prüfungsfragen als Karteikarten (PDF)" : "Themenkarten als Karteikarten (PDF)";
   $("cdOneTxt").textContent = cdKind === "q" ? "Frage und Antwort auf einer Seite" : "Titel und Inhalt auf einer Seite";
   $("cdTwoTxt").textContent = cdKind === "q" ? "Vorderseite (Frage) und Rückseite (Antwort) auf getrennten Seiten – für beidseitigen Druck" : "Vorderseite (Titel) und Rückseite (Inhalt) auf getrennten Seiten – für beidseitigen Druck";
-  $("cdKwWrap").hidden = cdKind !== "q";
   const pre = S.cat && S.cat !== "alle" ? S.cat : null;
   $("cdChaps").innerHTML = "";
   cats.forEach(c=>{
@@ -3367,7 +3327,7 @@ function cdCard(cls, head, inner){
 $("cdGo").onclick = ()=>{
   const items = cdSelected(); if(!items.length) return;
   const kind = cdKind, two = document.querySelector('input[name="cdLayout"]:checked').value === "two";
-  const size = CD_SIZES[$("cdSize").value] || CD_SIZES.A5, withKw = kind === "q" && $("cdKw").checked;
+  const size = CD_SIZES[$("cdSize").value] || CD_SIZES.A5;
   $("cdPageStyle").textContent = `@media print{ @page{ size:${size.page}; margin:7mm } }`;
   const pa = $("printArea"); pa.className = "cards"; pa.innerHTML = "";
   pa.style.setProperty("--ch", size.ch); pa.style.setProperty("--fs", size.fs); pa.style.setProperty("--pad", size.pad);
@@ -3376,9 +3336,8 @@ $("cdGo").onclick = ()=>{
     const mk = markIn(kind, x.id) ? `<span class="pc-mark">!</span>` : "";
     const cc = CARD_COLORS.find(k=>k.k === colorOf(kind, x.id));
     const front = kind === "q" ? `<div class="pc-q ql-editor rich">${sanitize(x.q_html)}</div>` : `<div class="pc-q title"></div>`;
-    const kwHtml = withKw && (x.keywords||"").trim() ? `<div class="pc-kw">${kwList(x.keywords).map(k=>`<span>${esc(k)}</span>`).join("")}</div>` : "";
     const img = kind === "t" && x.img && imgUrls[x.img] ? `<img class="pc-img" alt="" src="${esc(imgUrls[x.img])}">` : "";
-    const back = kwHtml + `<div class="pc-a ql-editor rich">${sanitize(kind === "q" ? x.a_html : x.body_html)}</div>` + img;
+    const back = `<div class="pc-a ql-editor rich">${sanitize(kind === "q" ? x.a_html : x.body_html)}</div>` + img;
     const fill = el=>{ if(cc){ el.classList.add("col"); el.style.setProperty("--cc", cc.c); } const t = el.querySelector(".pc-q.title"); if(t) t.textContent = x.title; return el; };
     if(two){
       pa.appendChild(fill(cdCard("front", [label, mk], front)));
@@ -3399,133 +3358,11 @@ $("cdGo").onclick = ()=>{
   else go();
 };
 
-/* ================= Stichwörter (auch mit KI) ================= */
-function lnShowKw(){ if($("lnKw").innerHTML){ $("lnKw").hidden = false; $("lnKwBtn").hidden = true; } }
-$("lnKwBtn").onclick = e=>{ e.stopPropagation(); lnShowKw(); };
-$("lnShow").addEventListener("click", lnShowKw);
-document.addEventListener("keydown", e=>{
-  if($("learn").hidden || $("lnRun").hidden || e.target.matches("input,select,textarea")) return;
-  if(e.key==="h"||e.key==="H"){ e.preventDefault(); lnShowKw(); }
-  if((e.key===" "||e.key==="Enter")) setTimeout(()=>{ if(!$("lnAwrap").hidden) lnShowKw(); }, 0);
-});
 function needAiKey(){
   if(aiKey()) return false;
   flash("Für die KI brauchst du einen Claude-Schlüssel. Trag ihn im Profil-Menü unter „KI-Einstellungen“ ein.", true);
   openAiSettings(); return true;
 }
-async function aiKeywords(items){
-  // items: [{id, q, a}] → {id: "Stichwort, Stichwort"}
-  const prompt = `Du hilfst beim Lernen für eine Prüfung (Massage, Anatomie, Physiologie).
-Erstelle für jede der folgenden Prüfungsfragen kurze Stichwörter, die den Kern der Antwort als Gedächtnisstütze zusammenfassen.
-- 3 bis 7 Stichwörter pro Frage, je 1 bis 3 Wörter, in sinnvoller Reihenfolge.
-- Nur Inhalte aus der jeweiligen Antwort verwenden, nichts dazuerfinden. Fachbegriffe beibehalten. Sprache: Deutsch.
-- Keine ganzen Sätze, keine Nummerierung.
-Gib das Ergebnis über das Werkzeug „stichwoerter_speichern“ zurück. Falls das nicht geht, antworte nur mit einem JSON-Array [{"id":"…","keywords":["…","…"]}].
-
-` + items.map(it=>`### id: ${it.id}\nFrage: ${it.q}\nAntwort: ${it.a}`).join("\n\n");
-  const res = await claudeCall({
-    model: aiModel(), max_tokens: 16000,   // Claude denkt vorher nach, das braucht Platz
-    tools:[{name:"stichwoerter_speichern", description:"Speichert die Stichwörter je Frage.",
-      input_schema:{type:"object", properties:{items:{type:"array", items:{type:"object", properties:{id:{type:"string"}, keywords:{type:"array", items:{type:"string"}}}, required:["id","keywords"]}}}, required:["items"]}}],
-    tool_choice:{type:"auto"},
-    messages:[{role:"user", content:prompt}]
-  });
-  const tu = (res.content || []).find(c=>c.type === "tool_use" && c.input);
-  let arr = tu && Array.isArray(tu.input.items) ? tu.input.items : null;
-  if(!arr){
-    const txt = (res.content || []).filter(c=>c.type === "text").map(c=>c.text).join("\n");
-    const a = txt.indexOf("["), b = txt.lastIndexOf("]");
-    if(a >= 0 && b > a){ try{ const j = JSON.parse(txt.slice(a, b+1)); if(Array.isArray(j)) arr = j; }catch(e){} }
-  }
-  if(!arr && res.stop_reason === "max_tokens" && items.length > 1){
-    // Antwort zu lang geworden: Stapel halbieren und getrennt anfragen
-    const mid = Math.ceil(items.length / 2);
-    return Object.assign({}, await aiKeywords(items.slice(0, mid)), await aiKeywords(items.slice(mid)));
-  }
-  if(!arr) throw new Error(res.stop_reason === "max_tokens" ? "Die Antwort von Claude wurde zu lang und abgeschnitten. Versuche es mit weniger Fragen auf einmal." : "Claude hat keine Stichwörter zurückgegeben. Versuche es nochmal.");
-  const out = {};
-  arr.forEach(x=>{ if(!x || x.id == null) return; const k = Array.isArray(x.keywords) ? x.keywords : kwList(x.keywords); const s = k.map(v=>String(v).trim()).filter(Boolean).join(", "); if(s) out[String(x.id)] = s; });
-  return out;
-}
-$("qKwAi").onclick = async ()=>{
-  if(!kwOk){ $("qEdMsg").textContent = KW_HINT; $("qEdMsg").className = "msg err"; return; }
-  const a = edA.getText().trim(), q = edQ.getText().trim();
-  if(!a){ $("qEdMsg").textContent = "Gib zuerst eine Antwort ein, dann kann die KI Stichwörter daraus machen."; $("qEdMsg").className = "msg err"; return; }
-  if(needAiKey()) return;
-  const b = $("qKwAi"); b.disabled = true; b.textContent = "Erzeuge …";
-  $("qEdMsg").textContent = ""; 
-  try{
-    const r = await aiKeywords([{id:"1", q, a}]);
-    if(!r["1"]) throw new Error("Claude hat keine Stichwörter zurückgegeben. Versuche es nochmal.");
-    $("qKw").value = r["1"];
-    $("qEdMsg").textContent = "Stichwörter erzeugt. Du kannst sie noch anpassen und dann speichern."; $("qEdMsg").className = "msg";
-  }catch(e){ $("qEdMsg").textContent = aiErrorText(e); $("qEdMsg").className = "msg err"; }
-  finally{ b.disabled = false; b.textContent = "✨ Aus Antwort erzeugen"; }
-};
-let kwBusy = false;
-function kwBarUpdate(){
-  const bar = $("qKwBar"); bar.hidden = !kwSel;
-  $("qKwAll").setAttribute("aria-pressed", !!kwSel);
-  if(!kwSel) return;
-  const ids = new Set(questions.map(q=>q.id));
-  [...kwSel].forEach(id=>{ if(!ids.has(id)) kwSel.delete(id); });
-  const only = $("qKwOnlyEmpty").checked;
-  const n = kwSel.size, withKw = questions.filter(q=>kwSel.has(q.id) && (q.keywords||"").trim()).length, go = only ? n - withKw : n;
-  $("qKwInfo").textContent = n ? `${n} ${n===1?"Frage":"Fragen"} ausgewählt` + (withKw ? (only ? `, davon ${withKw} mit Stichwörtern (werden übersprungen).` : `, davon ${withKw} mit Stichwörtern (werden ersetzt).`) : ".") : "Noch nichts ausgewählt.";
-  $("qKwGo").disabled = !go || kwBusy;
-  $("qKwGo").textContent = go ? `✨ Für ${go} ${go===1?"Frage":"Fragen"} erzeugen` : "✨ Erzeugen";
-}
-function renderKwCatBtns(){
-  document.querySelectorAll("#qOut [data-kwcat]").forEach(b=>{
-    const sec = b.closest("section"); const boxes = [...sec.querySelectorAll("[data-kwpick]")];
-    if(boxes.length) b.textContent = boxes.every(x=>x.checked) ? "Kapitel abwählen" : "Kapitel auswählen";
-  });
-}
-function kwSelMode(on){ kwSel = on ? new Set() : null; renderQ(); kwBarUpdate(); if(on) $("qKwBar").scrollIntoView({block:"nearest"}); }
-$("qKwAll").onclick = ()=>{
-  if(kwBusy) return;
-  if(!kwOk){ flash(KW_HINT, true); return; }
-  kwSelMode(!kwSel);
-};
-try{ const v = localStorage.getItem("kwOnlyEmpty"); if(v !== null) $("qKwOnlyEmpty").checked = v === "1"; }catch(e){}
-$("qKwOnlyEmpty").onchange = e=>{ try{ localStorage.setItem("kwOnlyEmpty", e.target.checked ? "1" : "0"); }catch(_){} kwBarUpdate(); };
-$("qKwCancel").onclick = ()=>{ if(!kwBusy) kwSelMode(false); };
-$("qKwSelAll").onclick = ()=>{ qFiltered().forEach(q=>kwSel.add(q.id)); renderQ(); kwBarUpdate(); };
-$("qKwSelEmpty").onclick = ()=>{ qFiltered().filter(q=>!(q.keywords||"").trim()).forEach(q=>kwSel.add(q.id)); renderQ(); kwBarUpdate(); };
-$("qKwSelNone").onclick = ()=>{ kwSel.clear(); renderQ(); kwBarUpdate(); };
-$("qKwGo").onclick = async ()=>{
-  if(kwBusy || !kwSel || !kwSel.size) return;
-  const only = $("qKwOnlyEmpty").checked;
-  const skipKw = only ? questions.filter(q=>kwSel.has(q.id) && (q.keywords||"").trim()).length : 0;
-  const todo = questions.filter(q=>kwSel.has(q.id) && htmlToText(q.a_html).trim() && !(only && (q.keywords||"").trim()));
-  const noAns = questions.filter(q=>kwSel.has(q.id) && !htmlToText(q.a_html).trim()).length;
-  if(!todo.length){ flash(skipKw ? "Alle ausgewählten Fragen haben schon Stichwörter. Entferne den Haken bei „nur für Fragen … ohne Stichwörter“, um sie zu ersetzen." : "Die ausgewählten Fragen haben keine Antwort, aus der Stichwörter entstehen könnten.", true); return; }
-  if(needAiKey()) return;
-  kwBusy = true; const b = $("qKwGo"); b.disabled = true;
-  let done = 0, failed = "";
-  try{
-    for(let i=0; i<todo.length; i+=10){
-      b.textContent = `Erzeuge … ${done} / ${todo.length}`;
-      const part = todo.slice(i, i+10);
-      let r;
-      try{ r = await aiKeywords(part.map(q=>({id:q.id, q:htmlToText(q.q_html), a:htmlToText(q.a_html)}))); }
-      catch(e){ failed = aiErrorText(e); break; }
-      for(const q of part){
-        const kw = r[String(q.id)]; if(!kw) continue;
-        try{ await saveQuestion({id:q.id, cat:q.cat||"", q_html:q.q_html, a_html:q.a_html, known:!!q.known, keywords:kw}); done++; kwSel.delete(q.id); }
-        catch(e){ failed = writeError(e); break; }
-      }
-      if(failed) break;
-      renderQ(); kwBarUpdate();
-    }
-  } finally {
-    kwBusy = false;
-    if(!failed) kwSel = null;
-    renderQ(); kwBarUpdate();
-    flash(failed ? `${done} ${done===1?"Frage bekam":"Fragen bekamen"} Stichwörter. Dann gab es ein Problem: ${failed} Die übrigen sind noch ausgewählt.`
-                 : `Fertig: ${done} ${done===1?"Frage hat":"Fragen haben"} jetzt Stichwörter.` + (skipKw ? ` ${skipKw} mit vorhandenen Stichwörtern unverändert.` : "") + (noAns ? ` ${noAns} ohne Antwort übersprungen.` : ""), !!failed);
-  }
-};
 </script>
 </body>
 </html>
