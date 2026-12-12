@@ -325,9 +325,15 @@ body.readonly .cat-img-tools,body.readonly .ueber-tools,body.readonly .ph-edit,b
 @media (max-width:760px){ .v-imgs.two figure{max-width:100%} }
 .tips{margin:0 14px 10px;border:1px solid color-mix(in srgb,var(--accent) 35%,var(--line));border-radius:10px;background:var(--accent-soft);padding:6px 12px;font-size:14px}
 .tips summary{cursor:pointer;font-weight:600;color:var(--accent);padding:4px 0}
-.tips ul{margin:4px 0 6px;padding-left:18px}.tips li{margin:4px 0}
-.tip-meta{font-size:12px;color:var(--muted);font-weight:600}
-.tip-miss{font-size:13px;color:#b23c17;margin-top:2px}
+.tips > ul{list-style:none;margin:4px 0 6px;padding:0}
+.tip-entry{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:8px 0}
+.tip-meta{font-size:12px;color:var(--muted);font-weight:700;letter-spacing:.02em}
+.tip-text{margin:4px 0 2px;line-height:1.45}
+.tip-sub{margin-top:8px}
+.tip-sub-h{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;margin-bottom:2px}
+.tip-sub ul{margin:0;padding-left:20px}.tip-sub li{margin:2px 0;line-height:1.4}
+.tip-sub.miss .tip-sub-h,.tip-sub.miss li::marker{color:#b23c17}
+.tip-sub.err .tip-sub-h,.tip-sub.err li::marker{color:#8a5a00}
 .tip-saved{color:var(--accent);font-weight:600;margin:8px 0 0}
 #lnTips .tips,#memTips .tips{margin:12px 0 0}
 .kwbar{border:1px solid var(--accent);background:var(--accent-soft);border-radius:12px;padding:12px 14px;margin:10px 0;display:flex;flex-direction:column;gap:10px}
@@ -1044,7 +1050,10 @@ function tipsHtml(kind, id){
   const list = aiTips.get(tipKey(kind, id)); if(!list || !list.length) return "";
   const items = list.slice().reverse().map(e=>{
     const d = e.d ? new Date(e.d).toLocaleDateString("de-AT", {day:"numeric", month:"numeric"}) : "";
-    return `<li><span class="tip-meta">${esc(d)}${e.p != null ? " · " + esc(String(e.p)) + " %" : ""}</span> ${esc(e.t || "")}${e.f && e.f.length ? `<div class="tip-miss">Fehlte: ${e.f.map(x=>esc(String(x))).join(" · ")}</div>` : ""}</li>`;
+    const sub = (arr, cls, label)=> arr && arr.length ? `<div class="tip-sub ${cls}"><div class="tip-sub-h">${label}</div><ul>${arr.map(x=>`<li>${esc(String(x))}</li>`).join("")}</ul></div>` : "";
+    return `<li class="tip-entry"><div class="tip-head"><span class="tip-meta">${esc(d)}${e.p != null ? " · " + esc(String(e.p)) + " %" : ""}</span></div>`
+      + (e.t ? `<div class="tip-text">💡 ${esc(e.t)}</div>` : "")
+      + sub(e.f, "miss", "Fehlte") + sub(e.u, "err", "Falsch oder ungenau") + `</li>`;
   }).join("");
   return `<details class="tips" data-tips="${esc(kind)}:${esc(id)}"><summary>🎯 Meine KI-Tipps (${list.length})</summary><ul>${items}</ul><button type="button" class="linkbtn tip-clear">Tipps zu dieser Karte löschen</button></details>`;
 }
@@ -3567,8 +3576,8 @@ ${own}`;
       ${r.tipp ? `<p><b>Tipp:</b> ${esc(String(r.tipp))}</p>` : ""}`;
     let saved = "";
     if(!isReader && session){
-      const entry = {d:new Date().toISOString(), p:pct, t:String(r.tipp||"").trim(), f:(r.fehlt||[]).map(x=>String(x)).slice(0,6)};
-      if(entry.t || entry.f.length){
+      const entry = {d:new Date().toISOString(), p:pct, t:String(r.tipp||"").trim(), f:(r.fehlt||[]).map(x=>String(x)).slice(0,8), u:(r.fehler||[]).map(x=>String(x)).slice(0,8)};
+      if(entry.t || entry.f.length || entry.u.length){
         try{ await saveTips(M.kind, it.id, (aiTips.get(tipKey(M.kind, it.id)) || []).concat([entry])); saved = `<p class="tip-saved">✓ Tipp zur Karte gespeichert – du findest ihn unter „Meine KI-Tipps“.</p>`; }
         catch(e){ saved = `<p class="msg err">${esc(writeError(e))}</p>`; }
       }
