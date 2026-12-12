@@ -284,7 +284,7 @@ body{margin:0}
 #qArrange[aria-pressed="true"],#tArrange[aria-pressed="true"]{background:var(--accent);color:#fff;border-color:var(--accent)}
 body.readonly #entry,body.readonly #seedBox,body.readonly #bakeBox,body.readonly #qNew,body.readonly #qImport,body.readonly #qArrange,
 body.readonly #tNew,body.readonly #tAi,body.readonly #tArrange,body.readonly [data-a=edit],body.readonly [data-a=del],body.readonly [data-a=up],body.readonly [data-a=down],body.readonly [data-add],
-body.readonly .cat-img-tools,body.readonly .ueber-tools,body.readonly #pmAi,body.readonly .ph-edit,body.readonly #qEditor,body.readonly #tEditor{display:none!important}
+body.readonly .cat-img-tools,body.readonly .ueber-tools,body.readonly .ph-edit,body.readonly #qEditor,body.readonly #tEditor{display:none!important}
 .stone.colored{border-color:color-mix(in srgb,var(--cc) 55%,var(--line));background:color-mix(in srgb,var(--cc) 9%,var(--surface))}
 .stone.colored .st-foot{background:color-mix(in srgb,var(--cc) 6%,transparent)}
 .colbtn .cdot{display:inline-block;width:14px;height:14px;border-radius:50%;border:2px dashed var(--muted);vertical-align:middle}
@@ -297,6 +297,25 @@ body.readonly .cat-img-tools,body.readonly .ueber-tools,body.readonly #pmAi,body
 .hlbar{position:fixed;z-index:60;display:flex;gap:6px;align-items:center;padding:6px 8px;background:var(--surface);border:1px solid var(--line);border-radius:999px;box-shadow:0 8px 24px rgba(0,0,0,.18)}
 .hlbar button{width:26px;height:26px;border-radius:50%;border:1px solid rgba(0,0,0,.15);cursor:pointer;padding:0}
 .hlbar .hl-off{background:var(--surface);color:var(--muted);font-size:12px}
+.mem-card{width:min(980px,100%)}
+.mem-top{display:flex;align-items:center;gap:10px}.mem-top .icon{margin-left:auto}
+.mem-step{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}
+.mem-prog{font-size:13px;color:var(--muted)}
+.mem-cat{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.mem-q{font-size:22px;line-height:1.25}
+.mem-q p{margin:0}
+.mem-body{display:grid;gap:14px;grid-template-columns:1fr}
+.mem-card.compare .mem-body{grid-template-columns:1fr 1fr}
+.mem-body section{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--bg);min-width:0}
+.mem-lbl{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+.mem-orig .ql-editor{padding:0;height:auto;overflow:visible}
+#memText{width:100%;box-sizing:border-box;font:inherit;font-size:15px;line-height:1.5;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);resize:vertical;min-height:180px}
+.mem-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.mem-sp{flex:1}
+.mem-ai{border:1px solid var(--accent);background:var(--accent-soft);border-radius:10px;padding:12px 14px;font-size:14.5px;line-height:1.45}
+.mem-ai h3{font-size:13px;letter-spacing:.04em;text-transform:uppercase;margin:10px 0 4px}.mem-ai h3:first-child{margin-top:0}
+.mem-ai ul{margin:0;padding-left:20px}.mem-ai .ok{color:#2e7d32}.mem-ai .miss{color:#b23c17}.mem-ai .err{color:#8a5a00}
+.mem-score{font-weight:700}
+@media (max-width:760px){ .mem-card.compare .mem-body{grid-template-columns:1fr} .mem-q{font-size:19px} }
 .kwbar{border:1px solid var(--accent);background:var(--accent-soft);border-radius:12px;padding:12px 14px;margin:10px 0;display:flex;flex-direction:column;gap:10px}
 .kwbar-btns{display:flex;flex-wrap:wrap;gap:8px}
 .st-sel{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--accent);margin-right:auto;cursor:pointer}
@@ -868,6 +887,29 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
     <p class="hint" id="cdInfo"></p>
     <p class="hint">Im Druckfenster bei „Ziel“ bzw. „Drucker“ <b>Als PDF speichern</b> wählen. Am iPhone: im Druckfenster auf <b>Teilen</b> tippen und „In Dateien sichern“ wählen.</p>
     <div class="row-end"><button type="button" class="btn" id="cdCancel">Abbrechen</button><button type="button" class="btn primary" id="cdGo">PDF erstellen</button></div>
+  </div>
+</div>
+<div class="modal" id="memDlg" hidden role="dialog" aria-modal="true" aria-labelledby="memTitle">
+  <div class="modal-card mem-card">
+    <div class="mem-top"><span class="mem-step" id="memStep"></span><span class="mem-prog" id="memProg"></span><button type="button" class="icon" id="memClose" aria-label="Schließen" title="Schließen">✕</button></div>
+    <div class="mem-cat" id="memCat"></div>
+    <h2 id="memTitle" class="mem-q"></h2>
+    <div class="mem-body">
+      <section class="mem-orig" id="memOrigWrap"><div class="mem-lbl">Original</div><div class="ql-editor rich" id="memOrig"></div></section>
+      <section class="mem-own" id="memOwnWrap"><div class="mem-lbl" id="memOwnLbl">Deine Zusammenfassung aus dem Gedächtnis</div>
+        <textarea id="memText" rows="9" placeholder="Schreib hier alles auf, was du noch weißt – Stichpunkte reichen."></textarea></section>
+    </div>
+    <div class="mem-ai" id="memAi" hidden></div>
+    <div class="mem-actions">
+      <button type="button" class="btn primary" id="memWrite">Jetzt aus dem Gedächtnis schreiben</button>
+      <button type="button" class="btn primary" id="memCompare">Vergleichen</button>
+      <button type="button" class="btn" id="memAiBtn">✨ KI-Rückmeldung</button>
+      <button type="button" class="btn" id="memAgain">Nochmal versuchen</button>
+      <span class="mem-sp"></span>
+      <button type="button" class="btn" id="memPrev">← Vorherige</button>
+      <button type="button" class="btn" id="memNext">Nächste →</button>
+    </div>
+    <p class="hint mem-hint">Deine Zusammenfassung wird nicht gespeichert. Sie bleibt nur, solange die Seite offen ist.</p>
   </div>
 </div>
 <style id="cdPageStyle"></style>
@@ -2027,6 +2069,7 @@ function renderQ(){
       <div class="st-a ql-editor rich" ${open?"":"hidden"}></div>
       <div class="st-foot">
         <button type="button" class="st-toggle">${open?"Antwort verbergen":"Antwort zeigen"}</button>
+        <button class="icon st-mem" type="button" aria-label="Aus dem Gedächtnis zusammenfassen" title="Aus dem Gedächtnis zusammenfassen">🧠</button>
         <button class="icon st-read" type="button" aria-label="Frage und Antwort vorlesen" title="Vorlesen">🔊</button>
         ${qState.arrange ? arrowsHtml(qi===0, qi===items.length-1) : ""}
         ${colorBtnHtml("q", q.id, colorPick === "q:"+q.id)}
@@ -2040,6 +2083,7 @@ function renderQ(){
     st.querySelector(".st-a").innerHTML = sanitize(q.a_html);
     st.querySelector(".st-toggle").onclick = ()=>{ open ? qState.open.delete(q.id) : qState.open.add(q.id); renderQ(); };
     st.querySelector(".st-read").onclick = ()=> readQuestions([q]);
+    st.querySelector(".st-mem").onclick = ()=> openMem("q", items, qi);
     st.dataset.qid = q.id;
     { const cc = CARD_COLORS.find(x=>x.k===colorOf("q", st.dataset.qid)); if(cc) st.style.setProperty("--cc", cc.c); }
     st.querySelectorAll("[data-col]").forEach(b=> b.onclick = e=>{ e.stopPropagation(); setColor("q", st.dataset.qid, b.dataset.col); colorPick = null; renderQ(); });
@@ -2643,6 +2687,7 @@ function renderT(){
         <div class="st-a ql-editor rich" ${open?"":"hidden"}></div>
         <div class="st-foot">
           <button type="button" class="st-toggle">${open?"Inhalt verbergen":"Inhalt zeigen"}</button>
+          <button class="icon st-mem" type="button" aria-label="Aus dem Gedächtnis zusammenfassen" title="Aus dem Gedächtnis zusammenfassen">🧠</button>
           <button class="icon st-read" type="button" aria-label="Titel und Inhalt vorlesen" title="Vorlesen">🔊</button>
           ${tState.arrange ? arrowsHtml(tIdx===0, tIdx===items.length-1) : ""}
           ${colorBtnHtml("t", t.id, colorPick === "t:"+t.id)}
@@ -2661,6 +2706,7 @@ function renderT(){
     { const cc = CARD_COLORS.find(x=>x.k===colorOf("t", card.dataset.tid)); if(cc) card.style.setProperty("--cc", cc.c); }
     card.querySelectorAll("[data-col]").forEach(b=> b.onclick = e=>{ e.stopPropagation(); setColor("t", card.dataset.tid, b.dataset.col); colorPick = null; renderT(); });
       card.querySelector(".st-read").onclick = ()=> readTopics([t]);
+      card.querySelector(".st-mem").onclick = ()=> openMem("t", items, tIdx);
       if(tState.arrange){ card.classList.add("arranging"); makeDraggable(card, "t", c, t.id, renderT, ()=>topics); }
       card.querySelectorAll("[data-a]").forEach(b=> b.onclick = async ()=>{
         if(b.dataset.a==="up" || b.dataset.a==="down"){ const up = b.dataset.a==="up", nb = items[tIdx + (up?-1:1)]; if(nb && placeItem("t", topics, c, t.id, nb.id, !up)) renderT(); return; }
@@ -3356,6 +3402,96 @@ $("cdGo").onclick = ()=>{
   };
   if(imgs.length){ let left = imgs.length; const one = ()=>{ if(--left <= 0) go(); }; imgs.forEach(i=>{ i.onload = i.onerror = one; }); setTimeout(()=>{ if(left > 0){ left = 0; go(); } }, 4000); }
   else go();
+};
+
+
+/* ================= Aus dem Gedächtnis zusammenfassen (+ KI-Vergleich) ================= */
+const M = { kind:"q", list:[], i:0, phase:"read", texts:new Map(), fb:new Map() };
+const memKey = it=> M.kind + ":" + it.id;
+function memItem(){ return M.list[M.i]; }
+function memOrigText(it){ return M.kind === "q" ? htmlToText(it.a_html) : htmlToText(it.body_html); }
+function openMem(kind, list, i){ M.kind = kind; M.list = list.slice(); M.i = i; M.phase = "read"; stopAll(); memRender(); $("memDlg").hidden = false; document.body.style.overflow = "hidden"; }
+function closeMem(){ memSave(); $("memDlg").hidden = true; document.body.style.overflow = ""; }
+function memSave(){ const it = memItem(); if(it) M.texts.set(memKey(it), $("memText").value); }
+function memRender(){
+  const it = memItem(); if(!it) return closeMem();
+  const ph = M.phase, isQ = M.kind === "q";
+  $("memCat").textContent = it.cat || (isQ ? QNOCAT : TNOCAT);
+  if(isQ) $("memTitle").innerHTML = sanitize(it.q_html); else $("memTitle").textContent = it.title;
+  $("memOrig").innerHTML = sanitize(isQ ? it.a_html : it.body_html) + (!isQ && it.img && imgUrls[it.img] ? `<p><img class="ln-timg" alt="" src="${esc(imgUrls[it.img])}"></p>` : "");
+  $("memText").value = M.texts.get(memKey(it)) || "";
+  $("memStep").textContent = ph === "read" ? "1 · Lesen" : ph === "write" ? "2 · Aus dem Gedächtnis schreiben" : "3 · Vergleichen";
+  $("memProg").textContent = M.list.length > 1 ? `Karte ${M.i+1} von ${M.list.length}` : "";
+  $("memOrigWrap").hidden = ph === "write";
+  $("memOwnWrap").hidden = ph === "read";
+  document.querySelector(".mem-card").classList.toggle("compare", ph === "compare");
+  $("memText").readOnly = false;
+  $("memWrite").hidden = ph !== "read"; $("memCompare").hidden = ph !== "write";
+  $("memAiBtn").hidden = ph !== "compare"; $("memAgain").hidden = ph !== "compare";
+  $("memPrev").hidden = M.list.length < 2; $("memNext").hidden = M.list.length < 2;
+  $("memPrev").disabled = M.i === 0; $("memNext").disabled = M.i >= M.list.length - 1;
+  const fb = M.fb.get(memKey(it));
+  $("memAi").hidden = !(ph === "compare" && fb); if(ph === "compare" && fb) $("memAi").innerHTML = fb;
+  $("memOwnLbl").textContent = ph === "compare" ? "Deine Zusammenfassung – ergänze, was gefehlt hat" : "Deine Zusammenfassung aus dem Gedächtnis";
+  if(ph === "write") setTimeout(()=> $("memText").focus(), 30);
+  $("memDlg").scrollTop = 0;
+}
+$("memWrite").onclick = ()=>{ M.phase = "write"; memRender(); };
+$("memCompare").onclick = ()=>{ memSave(); M.phase = "compare"; memRender(); };
+$("memAgain").onclick = ()=>{ const it = memItem(); M.texts.set(memKey(it), ""); M.fb.delete(memKey(it)); M.phase = "read"; memRender(); };
+$("memPrev").onclick = ()=>{ memSave(); if(M.i > 0){ M.i--; M.phase = "read"; memRender(); } };
+$("memNext").onclick = ()=>{ memSave(); if(M.i < M.list.length-1){ M.i++; M.phase = "read"; memRender(); } };
+$("memClose").onclick = closeMem;
+$("memText").addEventListener("input", memSave);
+document.addEventListener("keydown", e=>{ if(!$("memDlg").hidden && e.key === "Escape") closeMem(); });
+function memList(arr, cls){ return arr && arr.length ? `<ul class="${cls}">` + arr.map(x=>`<li>${esc(String(x))}</li>`).join("") + "</ul>" : `<p class="hint">–</p>`; }
+$("memAiBtn").onclick = async ()=>{
+  const it = memItem(); memSave();
+  const own = $("memText").value.trim();
+  if(!own){ flash("Schreib zuerst etwas aus dem Gedächtnis auf.", true); return; }
+  if(needAiKey()) return;
+  const b = $("memAiBtn"); b.disabled = true; b.textContent = "Claude vergleicht …";
+  $("memAi").hidden = false; $("memAi").innerHTML = `<p class="hint">Claude vergleicht deine Zusammenfassung mit dem Original …</p>`;
+  const isQ = M.kind === "q";
+  const prompt = `Du bist eine geduldige Lernbegleiterin für eine Prüfung in Anatomie, Physiologie, Hygiene und Massage.
+Die Lernende hat ${isQ ? "die folgende Prüfungsfrage" : "das folgende Thema"} gelesen und danach AUS DEM GEDÄCHTNIS eine Zusammenfassung geschrieben.
+Vergleiche ihre Zusammenfassung mit dem Original und gib eine kurze, ermutigende, aber ehrliche Rückmeldung auf Deutsch.
+
+Regeln:
+- "abgedeckt": wichtige Punkte des Originals, die sie richtig wiedergegeben hat (sinngemäß reicht, eigene Worte sind gut).
+- "fehlt": wichtige Punkte aus dem Original, die fehlen – konkret und kurz, mit dem Fachbegriff.
+- "fehler": Aussagen, die falsch oder ungenau sind, jeweils mit kurzer Richtigstellung. Rechtschreibung ignorieren.
+- "abdeckung": grobe Schätzung in Prozent, wie viel vom Wesentlichen enthalten ist (0–100).
+- "tipp": ein Satz, worauf sie sich beim nächsten Versuch konzentrieren soll (z. B. eine Merkhilfe).
+- Beurteile nur anhand des Originals, ergänze keine Inhalte, die nicht im Original stehen.
+Antworte über das Werkzeug „rueckmeldung“.
+
+${isQ ? "PRÜFUNGSFRAGE: " + htmlToText(it.q_html) : "THEMA: " + it.title}
+
+ORIGINAL:
+${memOrigText(it)}
+
+ZUSAMMENFASSUNG AUS DEM GEDÄCHTNIS:
+${own}`;
+  try{
+    const res = await claudeCall({ model: aiModel(), max_tokens: 8000,
+      tools:[{name:"rueckmeldung", description:"Gibt die Rückmeldung zum Vergleich zurück.", input_schema:{type:"object", properties:{
+        abgedeckt:{type:"array", items:{type:"string"}}, fehlt:{type:"array", items:{type:"string"}}, fehler:{type:"array", items:{type:"string"}},
+        abdeckung:{type:"integer"}, tipp:{type:"string"}}, required:["abgedeckt","fehlt","fehler","abdeckung","tipp"]}}],
+      tool_choice:{type:"auto"}, messages:[{role:"user", content:prompt}] });
+    let r = null; const tu = (res.content||[]).find(c=>c.type === "tool_use" && c.input); if(tu) r = tu.input;
+    if(!r){ const txt = (res.content||[]).filter(c=>c.type === "text").map(c=>c.text).join("\n"); const a = txt.indexOf("{"), z = txt.lastIndexOf("}"); if(a >= 0 && z > a){ try{ r = JSON.parse(txt.slice(a, z+1)); }catch(e){} } }
+    if(!r) throw new Error(res.stop_reason === "max_tokens" ? "Die Antwort von Claude wurde zu lang. Versuche es nochmal." : "Claude hat keine Rückmeldung geliefert. Versuche es nochmal.");
+    const pct = Math.max(0, Math.min(100, parseInt(r.abdeckung, 10) || 0));
+    const html = `<p class="mem-score">Abgedeckt: etwa ${pct} %</p>
+      <h3 class="miss">Fehlt noch</h3>${memList(r.fehlt, "miss")}
+      <h3 class="err">Falsch oder ungenau</h3>${memList(r.fehler, "err")}
+      <h3 class="ok">Schon gewusst</h3>${memList(r.abgedeckt, "ok")}
+      ${r.tipp ? `<p><b>Tipp:</b> ${esc(String(r.tipp))}</p>` : ""}`;
+    M.fb.set(memKey(it), html);
+    if(memItem() === it){ $("memAi").innerHTML = html; }
+  }catch(e){ $("memAi").innerHTML = `<p class="msg err"></p>`; $("memAi").querySelector("p").textContent = aiErrorText(e); }
+  finally{ b.disabled = false; b.textContent = "✨ KI-Rückmeldung"; }
 };
 
 function needAiKey(){
