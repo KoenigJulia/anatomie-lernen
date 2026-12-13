@@ -423,6 +423,10 @@ body.readonly .cat-img-tools,body.readonly .ueber-tools,body.readonly .ph-edit,b
 .lcat-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .ln-read{padding:5px 10px;font-size:12.5px}
 .read-stop{position:fixed;right:calc(16px + env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:45;border-color:var(--mark);color:var(--mark);background:var(--surface);box-shadow:0 6px 20px rgba(0,0,0,.15)}
+.read-ctl{position:fixed;right:calc(16px + env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:45;display:flex;gap:6px;padding:6px;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 6px 20px rgba(0,0,0,.15)}
+.read-ctl .btn{white-space:nowrap}
+.read-ctl .rc-stop{border-color:var(--mark);color:var(--mark)}
+#readPause{min-width:7.5em}
 /* Vokabel-Lernmodus */
 .vcard{align-items:center;text-align:center;justify-content:center}
 .v-q{font-size:13px;color:var(--muted)}
@@ -946,6 +950,11 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
 
 <div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="Bild"><button type="button" class="lb-close" aria-label="Schließen">✕</button><img id="lbImg" alt=""><div class="lb-cap" id="lbCap"></div></div>
 <button class="btn read-stop" id="readStop" type="button" hidden>■ Vorlesen stoppen</button>
+<div class="read-ctl" id="readCtl" role="group" aria-label="Vorlesen steuern" hidden>
+  <button class="btn" id="readBack" type="button" title="10 Sekunden zurück">⟲ 10 s</button>
+  <button class="btn" id="readPause" type="button">⏸ Pause</button>
+  <button class="btn rc-stop" id="readEnd" type="button">■ Stopp</button>
+</div>
 <div class="toast" id="toast" role="status" hidden></div>
 <footer id="vokFooter"><div class="wrap">
   <p><b>Deutsche Stimme installieren</b> (falls die Aussprache englisch klingt):<br>
@@ -3291,23 +3300,65 @@ function speechChunks(text){
   if(cur) out.push(cur);
   return out.flatMap(c=> c.length <= 360 ? [c] : c.match(/.{1,320}(\s|$)/g).map(s=>s.trim()));
 }
+/* Vorlesen mit Pause/Weiter und 10 s zurück.
+   Web Speech kann nicht zuverlässig pausieren oder spulen – darum merkt sich die Seite die Stelle im Text
+   (geschätzt aus der verstrichenen Zeit) und liest beim Weiter/Zurück ab dem passenden Satz- bzw. Wortanfang neu. */
+let RD = null;                       // aktuelle Lesung
+let rdCps = 13;                      // gemessene Zeichen pro Sekunde (wird laufend angepasst)
+function rdShow(on){ $("readCtl").hidden = !on; if(on) $("readStop").hidden = true; }
+function rdLabel(){ if(RD) $("readPause").textContent = RD.paused ? "▶ Weiter" : "⏸ Pause"; }
+function rdPos(){                    // aktuelle Position als Zeichenindex im Gesamttext
+  if(!RD) return 0;
+  if(RD.paused || !RD.startAt) return RD.pos;
+  const said = (performance.now() - RD.startAt) / 1000 * rdCps;
+  return Math.min(RD.pos + said, RD.chunkEnd);
+}
+function rdSnap(p){                  // an Satzanfang (wenn nah) bzw. Wortanfang zurücksetzen
+  const t = RD.text; p = Math.max(0, Math.min(Math.floor(p), t.length));
+  const before = t.slice(0, p), sm = before.match(/.*[.!?:;]\s/s);
+  if(sm && p - sm[0].length < 60) return sm[0].length;
+  const w = before.lastIndexOf(" "); return w < 0 ? 0 : w + 1;
+}
+function rdSpeak(){
+  if(!RD || RD.paused) return;
+  const id = RD.id, tok = ++RD.tok;
+  if(RD.pos >= RD.text.length - 1){ rdFinish(); return; }
+  // nächstes Stück: bis zum nächsten Chunk-Ende ab der aktuellen Position
+  const end = RD.bounds.find(b=> b > RD.pos + 5) || RD.text.length;
+  const piece = RD.text.slice(RD.pos, end).trim();
+  RD.chunkEnd = end; RD.startAt = 0;
+  if(!piece){ RD.pos = end; return rdSpeak(); }
+  const u = utter(piece, RD.rate, RD.voice);
+  u.onstart = ()=>{ if(RD && RD.tok === tok) RD.startAt = performance.now(); };
+  const done = ok=>{
+    if(!RD || RD.id !== id || RD.tok !== tok || id !== queueId) return;
+    if(ok && RD.startAt){ const sec = (performance.now() - RD.startAt) / 1000; if(sec > 1.5) rdCps = Math.max(6, Math.min(25, rdCps * 0.6 + (piece.length / sec) * 0.4)); }
+    RD.pos = end; setTimeout(rdSpeak, 30);
+  };
+  u.onend = ()=> done(true); u.onerror = ()=> done(false);
+  synth.speak(u);
+}
+function rdFinish(){ const r = RD; RD = null; rdShow(false); r && r.onDone && r.onDone(); }
+function rdJump(p){ if(!RD) return; RD.tok++; synth.cancel(); RD.pos = rdSnap(p); RD.startAt = 0; if(!RD.paused) setTimeout(rdSpeak, 60); }
 function readTexts(texts, onDone, onStart){
   if(!synth){ flash("Dein Browser stellt keine Sprachausgabe bereit.", true); return; }
   stopAll();
-  const id = queueId, chunks = texts.flatMap(speechChunks);
-  const rate = Math.max(0.95, Math.min(1.1, parseFloat(state.rate) + 0.15)), v = germanVoice();
-  let i = 0;
-  $("readStop").textContent = "■ Vorlesen stoppen"; $("readStop").hidden = false;
-  const next = ()=>{
-    if(id !== queueId) return;
-    if(i >= chunks.length){ $("readStop").hidden = true; onDone && onDone(); return; }
-    const u = utter(chunks[i++], rate, v);
-    u.onend = ()=> setTimeout(next, 30); u.onerror = ()=> setTimeout(next, 30);
-    synth.speak(u);
-  };
+  const chunks = texts.flatMap(speechChunks);
+  let text = "", bounds = [];
+  chunks.forEach(c=>{ text += (text ? " " : "") + c; bounds.push(text.length); });
+  RD = { id: queueId, text, bounds, pos: 0, tok: 0, paused: false, startAt: 0, chunkEnd: 0, onDone,
+         rate: Math.max(0.95, Math.min(1.1, parseFloat(state.rate) + 0.15)), voice: germanVoice() };
+  rdShow(true); rdLabel();
   onStart && onStart();
-  next();
+  rdSpeak();
 }
+$("readPause").onclick = ()=>{
+  if(!RD) return;
+  if(RD.paused){ RD.paused = false; rdLabel(); rdSpeak(); return; }
+  const p = rdPos(); RD.tok++; RD.paused = true; synth.cancel(); RD.pos = rdSnap(p); RD.startAt = 0; rdLabel();
+};
+$("readBack").onclick = ()=>{ if(!RD) return; rdJump(rdPos() - 10 * rdCps); };
+$("readEnd").onclick = ()=>{ $("readStop").onclick(); };
 function readQuestions(list){
   const markReading = id=>{ document.querySelectorAll(".stone.reading").forEach(e=>e.classList.remove("reading")); const el = id && document.querySelector(`.stone[data-qid="${CSS.escape(id)}"]`); if(el){ el.classList.add("reading"); if(el.offsetParent) el.scrollIntoView({block:"nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"}); } };
   let k = 0; const startId = ()=>{};
@@ -3329,7 +3380,7 @@ function readTopics(list){
   one();
 }
 $("readStop").onclick = ()=>{ stopAll(); document.querySelectorAll(".stone.reading").forEach(e=>e.classList.remove("reading")); };
-(function(){ const orig = stopAll; window.stopAll = stopAll = function(){ orig(); const rs = document.getElementById("readStop"); if(rs) rs.hidden = true; }; })();
+(function(){ const orig = stopAll; window.stopAll = stopAll = function(){ orig(); RD = null; const rs = document.getElementById("readStop"); if(rs) rs.hidden = true; const rc = document.getElementById("readCtl"); if(rc) rc.hidden = true; }; })();
 $("lnRead").onclick = ()=>{ const q = L.deck[L.i]; if(!q) return; const X = LX(); readTexts(L.shown ? [X.frontText(q)].concat(L.kind === "t" ? [] : ["Antwort."], [X.backText(q)]) : [X.frontText(q)]); };
 document.addEventListener("keydown", e=>{ if(!$("learn").hidden && !$("lnRun").hidden && (e.key==="v"||e.key==="V") && !e.target.matches("input,select,textarea")){ e.preventDefault(); $("lnRead").click(); } });
 document.addEventListener("keydown", e=>{ if(!$("learn").hidden && !$("lnRun").hidden && (e.key==="m"||e.key==="M") && !e.target.matches("input,select,textarea")){ e.preventDefault(); lnMark(); } });
