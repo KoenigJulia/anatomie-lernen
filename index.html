@@ -1979,6 +1979,10 @@ function htmlToText(html){
   const d = document.createElement("div");
   d.innerHTML = sanitize(html).replace(/<li[^>]*>/gi, "$&• ").replace(/<\/(p|h[1-6]|li|blockquote|div)>/gi, "$&\n").replace(/<br\s*\/?>/gi, "\n");
   d.querySelectorAll("sup").forEach(s=>{ s.textContent = " hoch " + s.textContent; });
+  d.querySelectorAll("ol").forEach(ol=>{ let n = 0; [...ol.children].forEach(li=>{       // nummerierte Listen: „• “ → „1. “
+    const ord = li.getAttribute("data-list") ? li.getAttribute("data-list") === "ordered" : true;
+    if(!ord || li.className.includes("ql-indent")){ if(!ord) n = 0; return; }
+    const t = li.firstChild; if(t && t.nodeType === 3 && t.data.startsWith("• ")) t.data = (++n) + ". " + t.data.slice(2); }); });
   d.querySelectorAll("tr").forEach(tr=>{ const cells = [...tr.children].filter(c=>c.textContent.trim()); cells.forEach((c,i)=>{ c.append(i < cells.length-1 ? ", " : "\n"); }); });
   return d.textContent.replace(/ /g," ").replace(/\n{3,}/g,"\n\n").trim();
 }
@@ -3276,7 +3280,10 @@ function germanVoice(){
   const de = voices.filter(isDe).slice().sort((a,b)=>voiceScore(b)-voiceScore(a));
   return de[0] || null;
 }
+const ORD_ADV = ["","erstens","zweitens","drittens","viertens","fünftens","sechstens","siebtens","achtens","neuntens","zehntens","elftens","zwölftens","dreizehntens","vierzehntens","fünfzehntens","sechzehntens","siebzehntens","achtzehntens","neunzehntens","zwanzigstens"];
 const SPEAK_FIX = [
+  // Aufzählung „2. Text“ am Zeilen- oder Satzanfang → „zweitens, Text“
+  [/(^|\n|[.!?:;]\s+)(\d{1,2})[.)]\s+(?=[A-Za-zÄÖÜäöüß„"(])/g, (m, pre, n)=> ORD_ADV[+n] ? pre + ORD_ADV[+n] + ", " : m],
   [/\bz\.\s?B\./g,"zum Beispiel"],[/\bbzw\./g,"beziehungsweise"],[/\bd\.\s?h\./g,"das heißt"],[/\bu\.\s?a\./g,"unter anderem"],
   [/\busw\./g,"und so weiter"],[/\bca\./g,"circa"],[/\bevtl\./g,"eventuell"],[/\bggf\./g,"gegebenenfalls"],[/\bvgl\./g,"vergleiche"],
   [/\bAbb\.\s?/g,"Abbildung "],[/\bNr\.\s?/g,"Nummer "],[/\bmind\./g,"mindestens"],[/\binkl\./g,"inklusive"],
@@ -3284,7 +3291,7 @@ const SPEAK_FIX = [
   [/(\d)\s?°C/g,"$1 Grad"],[/(\d)\s?%/g,"$1 Prozent"],[/(\d)\s?[x×]\s?(\d)/g,"$1 mal $2"],[/\bcm\b/g,"Zentimeter"],[/(\d)\s?m\b/g,"$1 Meter"],
   [/(\d)\s?[–-]\s?(\d)/g,"$1 bis $2"],
   [/\s*(→|⇒|->|=>)\s*/g,", "],[/\s*(←|↔)\s*/g,", "],[/\s+[–—]\s+/g,", "],[/(\w)\/(\w)/g,"$1 oder $2"],
-  [/\s=\s(ist\s)?/g," ist "],[/[„“"»«]/g,""],[/\s*\+\s*/g," und "]
+  [/\s*=\s*/g," gleich "],[/[„“"»«]/g,""],[/\s*\+\s*/g," und "]
 ];
 function speakPrep(text){ let t = String(text||""); SPEAK_FIX.forEach(([re, r])=>{ t = t.replace(re, r); }); return t; }
 function speechChunks(text){
