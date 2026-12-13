@@ -3284,7 +3284,14 @@ const ORD_ADV = ["","erstens","zweitens","drittens","viertens","fünftens","sech
 const SPEAK_FIX = [
   // Aufzählung „2. Text“ am Zeilen- oder Satzanfang → „zweitens, Text“
   [/(^|\n|[.!?:;]\s+)(\d{1,2})[.)]\s+(?=[A-Za-zÄÖÜäöüß„"(])/g, (m, pre, n)=> ORD_ADV[+n] ? pre + ORD_ADV[+n] + ", " : m],
-  [/\bz\.\s?B\./g,"zum Beispiel"],[/\bbzw\./g,"beziehungsweise"],[/\bd\.\s?h\./g,"das heißt"],[/\bu\.\s?a\./g,"unter anderem"],
+  // Zeiteinheiten: 1h → eine Stunde, 24 h → 24 Stunden, 1 min → eine Minute …
+  [/\bkm\/h\b/g,"Kilometer pro Stunde"],[/\/\s?(h|Std\.?)(?![A-Za-zÄÖÜäöü])/g," pro Stunde"],
+  [/(^|[^\d,.])1\s?(h|Std\.?)(?![A-Za-zÄÖÜäöü])/g,"$1eine Stunde"],[/(\d)\s?(h|Std\.?)(?![A-Za-zÄÖÜäöü])/g,"$1 Stunden"],
+  [/(^|[^\d,.])1\s?(min|Min\.?)(?![A-Za-zÄÖÜäöü])/g,"$1eine Minute"],[/(\d)\s?(min|Min\.?)(?![A-Za-zÄÖÜäöü])/g,"$1 Minuten"],
+  [/(^|[^\d,.])1\s?(sek|Sek\.?|s)(?![A-Za-zÄÖÜäöü])/g,"$1eine Sekunde"],[/(\d)\s?(sek|Sek\.?)(?![A-Za-zÄÖÜäöü])/g,"$1 Sekunden"],[/(\d)\s?s(?![A-Za-zÄÖÜäöü.])/g,"$1 Sekunden"],
+  // Häufigkeit: 1x → einmal, 3x → 3 mal (aber 3 x 4 bleibt „3 mal 4“)
+  [/(^|[^\d,.])1\s?[x×](?![A-Za-zÄÖÜäöü\d]|\s?\d)/g,"$1einmal"],[/(\d)\s?[x×](?![A-Za-zÄÖÜäöü\d]|\s?\d)/g,"$1 mal"],
+  [/\bz\.\s?B\./g,"zum Beispiel"],[/\bbzw\./g,"beziehungsweise"],[/\bd\.\s?h\./g,"das heißt"],[/\bu\.\s?a\./g,"unter anderem"],[/\bv\.\s?a\./g,"vor allem"],[/\bi\.\s?d\.\s?R\./g,"in der Regel"],[/\bu\.\s?U\./g,"unter Umständen"],[/\bo\.\s?Ä\./g,"oder Ähnliches"],[/\bs\.\s?o\./g,"siehe oben"],[/\bs\.\s?u\./g,"siehe unten"],[/\bsog\./g,"sogenannte"],[/\bbspw\./g,"beispielsweise"],[/\bv\.\s?a\b/g,"vor allem"],
   [/\busw\./g,"und so weiter"],[/\bca\./g,"circa"],[/\bevtl\./g,"eventuell"],[/\bggf\./g,"gegebenenfalls"],[/\bvgl\./g,"vergleiche"],
   [/\bAbb\.\s?/g,"Abbildung "],[/\bNr\.\s?/g,"Nummer "],[/\bmind\./g,"mindestens"],[/\binkl\./g,"inklusive"],
   [/(\d)\s?µm\b/g,"$1 Mikrometer"],[/(\d)\s?μm\b/g,"$1 Mikrometer"],[/(\d)\s?nm\b/g,"$1 Nanometer"],[/(\d)\s?mm\b/g,"$1 Millimeter"],[/(\d)\s?cm\b/g,"$1 Zentimeter"],
