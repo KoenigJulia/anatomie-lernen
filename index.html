@@ -425,6 +425,12 @@ body.readonly .cat-img-tools,body.readonly .ueber-tools,body.readonly .ph-edit,b
 .read-stop{position:fixed;right:calc(16px + env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:45;border-color:var(--mark);color:var(--mark);background:var(--surface);box-shadow:0 6px 20px rgba(0,0,0,.15)}
 .read-ctl{position:fixed;right:calc(16px + env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:45;display:flex;gap:6px;padding:6px;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 6px 20px rgba(0,0,0,.15)}
 .read-ctl .btn{white-space:nowrap}
+.tread{display:grid;gap:10px;margin:4px 0 12px;padding:12px;border:1px dashed var(--line);border-radius:12px;background:var(--surface)}
+.tread-h{font-weight:600;font-size:14px}
+.tread-h small{font-weight:400;color:var(--muted)}
+.tread textarea{width:100%;min-height:64px;resize:vertical;font:inherit;font-size:14.5px}
+.tread-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tread-note{font-size:13px;color:var(--muted)}
 .read-ctl .rc-stop{border-color:var(--mark);color:var(--mark)}
 #readPause{min-width:7.5em}
 /* Vokabel-Lernmodus */
@@ -672,6 +678,7 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
     <div class="field qcat-field"><label for="qCat">Kapitel / Thema</label><input id="qCat" list="qcats" placeholder="z. B. Wirbelsäule"></div>
     <div class="field"><span class="flabel">Frage</span><div id="qEdQ" class="rte"></div></div>
     <div class="field"><span class="flabel">Antwort</span><div id="qEdA" class="rte rte-a"></div></div>
+    <div class="tread" id="qTread" hidden></div>
     <div class="row-end">
       <span class="msg" id="qEdMsg" role="status"></span>
       <button type="button" class="btn" id="qCancel">Abbrechen</button>
@@ -720,6 +727,7 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
       <span id="tImgHint">optional · ein Bild zur Karte, auch mit Strg+V einfügen oder hierher ziehen</span>
     </div>
     <div class="field"><span class="flabel">Inhalt</span><div id="tEdBody" class="rte rte-a"></div></div>
+    <div class="tread" id="tTread" hidden></div>
     <div class="row-end">
       <span class="msg" id="tEdMsg" role="status"></span>
       <button type="button" class="btn" id="tCancel">Abbrechen</button>
@@ -1087,7 +1095,7 @@ function setMarkIn(kind, id, on){ const k = kind+"mark"; if(!state[k]) state[k] 
 const isMarked = id=> markIn("v", id);
 function setMarked(id, on){ setMarkIn("v", id, on); }
 function sayOrder(v){ return v===true ? "ld" : (v==="ld"||v==="dl") ? v : ""; }
-const state = { q:"", cat:"alle", hide:false, mode:local.get("mode","med"), rate:local.get("rate","0.85"), sayDe:sayOrder(local.get("sayDe","")), say:local.get("say",{}) || {}, coll:(()=>{ const c=local.get("coll",null); return c && Array.isArray(c.vok) && Array.isArray(c.q) ? c : {vok:[],q:[]}; })(), voices:(()=>{ const v=local.get("voices",null); if(Array.isArray(v)) return v; const o=local.get("voice",""); return o?[o]:[]; })(), editing:null, confirmDel:null, parentEdit:null, claudeKey:"", claudeModel:"sonnet", vknown:{}, vmark:{}, qmark:{}, tmark:{}, tknown:{}, qorder:{}, torder:{}, onlyMarked:false };
+const state = { q:"", cat:"alle", hide:false, mode:local.get("mode","med"), rate:local.get("rate","0.85"), sayDe:sayOrder(local.get("sayDe","")), say:local.get("say",{}) || {}, coll:(()=>{ const c=local.get("coll",null); return c && Array.isArray(c.vok) && Array.isArray(c.q) ? c : {vok:[],q:[]}; })(), voices:(()=>{ const v=local.get("voices",null); if(Array.isArray(v)) return v; const o=local.get("voice",""); return o?[o]:[]; })(), editing:null, confirmDel:null, parentEdit:null, claudeKey:"", claudeModel:"sonnet", vknown:{}, vmark:{}, qmark:{}, tmark:{}, tknown:{}, qorder:{}, torder:{}, tread:{}, onlyMarked:false };
 const $ = id => document.getElementById(id);
 /* Bearbeitungs-Formulare: werden zum Bearbeiten an die Stelle der Karte verschoben und danach wieder zurück */
 function editorHome(form){ if(!form._home){ form._home = document.createComment("editor-home"); form.parentNode.insertBefore(form._home, form); } return form._home; }
@@ -1830,7 +1838,7 @@ function applyPrefs(d){
   if(d.claudeModel === "sonnet" || d.claudeModel === "haiku") state.claudeModel = d.claudeModel;
   if(typeof d.claudeWs === "string") state.claudeWs = d.claudeWs;
   if(d.vknown && typeof d.vknown === "object") state.vknown = d.vknown;
-  ["vknown","vmark","qmark","tmark","tknown","qknown","qorder","torder","qcolor","tcolor"].forEach(k=>{ if(d[k] && typeof d[k] === "object") state[k] = prefsDirty ? Object.assign({}, d[k], state[k]) : d[k]; });
+  ["vknown","vmark","qmark","tmark","tknown","qknown","qorder","torder","qcolor","tcolor","tread"].forEach(k=>{ if(d[k] && typeof d[k] === "object") state[k] = prefsDirty ? Object.assign({}, d[k], state[k]) : d[k]; });
   if(d.coll && Array.isArray(d.coll.vok) && Array.isArray(d.coll.q)){ state.coll = d.coll; local.set("coll", d.coll); if(typeof renderQ === "function") renderQ(); }
   $("mode").value = state.mode; $("rate").value = state.rate; $("sayDe").value = state.sayDe;
   loadVoices(); render();
@@ -1838,7 +1846,7 @@ function applyPrefs(d){
   if(typeof renderQ === "function" && qReady) renderQ();
   if(typeof renderT === "function" && tReady) renderT();
 }
-function applyShared(){ if(isReader && sharedData){ state.qorder = sharedData.qorder || {}; state.torder = sharedData.torder || {}; state.say = sharedData.say || {}; } }
+function applyShared(){ if(isReader && sharedData){ state.qorder = sharedData.qorder || {}; state.torder = sharedData.torder || {}; state.say = sharedData.say || {}; state.tread = sharedData.tread || {}; } }
 function overlayKnown(){ if(isReader && typeof questions !== "undefined") questions.forEach(q=>{ q.known = !!(state.qknown && state.qknown[q.id]); }); }
 async function loadShared(){
   if(!isReader || !ownerId) return;
@@ -1847,7 +1855,7 @@ async function loadShared(){
 }
 async function writeShared(){
   if(isReader || !session || !sharedOk) return;
-  const {error} = await sb.from("shared_prefs").upsert({user_id:session.user.id, data:{qorder:state.qorder||{}, torder:state.torder||{}, say:state.say||{}}, updated_at:new Date().toISOString()}, {onConflict:"user_id"});
+  const {error} = await sb.from("shared_prefs").upsert({user_id:session.user.id, data:{qorder:state.qorder||{}, torder:state.torder||{}, say:state.say||{}, tread:state.tread||{}}, updated_at:new Date().toISOString()}, {onConflict:"user_id"});
   if(error && /shared_prefs|relation|schema cache|does not exist/i.test(error.message||"")) sharedOk = false;   // Lesezugriff nicht eingerichtet: still ignorieren
 }
 async function detectRole(){
@@ -1877,7 +1885,7 @@ async function loadPrefs(){
   if(prefsDirty || !(data && data.data)) savePrefs(); else writeShared();
 }
 function prefsData(){
-  return {voices:state.voices, mode:state.mode, rate:state.rate, sayDe:state.sayDe, say:state.say, coll:state.coll, claudeKey:state.claudeKey||"", claudeModel:state.claudeModel||"sonnet", claudeWs:state.claudeWs||"", vknown:state.vknown||{}, vmark:state.vmark||{}, qmark:state.qmark||{}, tmark:state.tmark||{}, tknown:state.tknown||{}, qknown:state.qknown||{}, qcolor:state.qcolor||{}, tcolor:state.tcolor||{}, ...(isReader ? {say:{}, qorder:{}, torder:{}} : {qorder:state.qorder||{}, torder:state.torder||{}})};
+  return {voices:state.voices, mode:state.mode, rate:state.rate, sayDe:state.sayDe, say:state.say, coll:state.coll, claudeKey:state.claudeKey||"", claudeModel:state.claudeModel||"sonnet", claudeWs:state.claudeWs||"", vknown:state.vknown||{}, vmark:state.vmark||{}, qmark:state.qmark||{}, tmark:state.tmark||{}, tknown:state.tknown||{}, qknown:state.qknown||{}, qcolor:state.qcolor||{}, tcolor:state.tcolor||{}, ...(isReader ? {say:{}, qorder:{}, torder:{}, tread:{}} : {qorder:state.qorder||{}, torder:state.torder||{}, tread:state.tread||{}})};
 }
 async function writePrefs(){
   prefsTimer = null; if(!session) return;
@@ -1990,9 +1998,34 @@ function sanitize(html){
   if(window.DOMPurify) return DOMPurify.sanitize(String(html||""), {FORBID_ATTR:["contenteditable"]});
   const d = document.createElement("div"); d.textContent = String(html||"").replace(/<[^>]*>/g," "); return d.innerHTML;
 }
-function htmlToText(html){
+/* Tabellen beim Vorlesen: eigener Vorlesetext (falls hinterlegt), sonst Zeile für Zeile mit den Spaltenüberschriften */
+function tblRows(t){ return [...t.querySelectorAll("tr")].map(tr=>[...tr.children].map(c=>c.textContent.replace(/[\s\u00a0]+/g," ").trim())); }
+function tblKey(t){ return (tblRows(t)[0] || []).join("|").slice(0, 120); }
+function tblHasHead(t, rows){
+  const first = t.querySelector("tr"); if(!first) return false;
+  const cells = [...first.children];
+  if(cells.every(c=>c.tagName === "TH" || (c.textContent.trim() && c.querySelector("strong,b") && c.querySelector("strong,b").textContent.trim() === c.textContent.trim()))) return true;
+  return (rows[0] || []).length >= 3;     // ab drei Spalten ist die erste Zeile fast immer die Überschrift
+}
+function tblSpeak(t){
+  const rows = tblRows(t).filter(r=>r.some(Boolean)); if(!rows.length) return "";
+  const cols = Math.max(...rows.map(r=>r.length));
+  if(cols < 2) return rows.map(r=>r.join(" ")).join(".\n") + ".";
+  if(rows.length < 2 || !tblHasHead(t, rows)) return rows.map(r=>{ const [a, ...rest] = r; const v = rest.filter(Boolean).join(", "); return a && v ? a + ": " + v : (a || v); }).join(".\n") + ".";
+  const head = rows[0];
+  return "Tabelle mit den Spalten " + head.filter(Boolean).join(", ") + ".\n" + rows.slice(1).map(r=>{
+    const parts = r.slice(1).map((c,i)=> c ? (head[i+1] ? head[i+1] + ": " + c : c) : "").filter(Boolean);
+    return (r[0] ? r[0] + (parts.length ? ". " : "") : "") + parts.join("; ");
+  }).join(".\n") + ".";
+}
+function htmlToText(html, opt){
   const d = document.createElement("div");
-  d.innerHTML = sanitize(html).replace(/<li[^>]*>/gi, "$&• ").replace(/<\/(p|h[1-6]|li|blockquote|div)>/gi, "$&\n").replace(/<br\s*\/?>/gi, "\n");
+  d.innerHTML = sanitize(html);
+  if(opt && opt.speak) d.querySelectorAll("table").forEach(t=>{
+    const alt = opt.key && state.tread && state.tread[opt.key + "#" + tblKey(t)];
+    const p = document.createElement("p"); p.textContent = (alt && alt.trim()) || tblSpeak(t); t.replaceWith(p);
+  });
+  d.innerHTML = d.innerHTML.replace(/<li[^>]*>/gi, "$&• ").replace(/<\/(p|h[1-6]|li|blockquote|div)>/gi, "$&\n").replace(/<br\s*\/?>/gi, "\n");
   d.querySelectorAll("sup").forEach(s=>{ s.textContent = " hoch " + s.textContent; });
   d.querySelectorAll("ol").forEach(ol=>{ let n = 0; [...ol.children].forEach(li=>{       // nummerierte Listen: „• “ → „1. “
     const ord = li.getAttribute("data-list") ? li.getAttribute("data-list") === "ordered" : true;
@@ -2080,6 +2113,7 @@ function ensureEditors(){
   if(!window.Quill){ qMsg("Der Text-Editor konnte nicht geladen werden. Prüfe deine Internetverbindung und lade die Seite neu.", true); return false; }
   edQ = makeQuill("#qEdQ", "Frage eingeben …");
   edA = makeQuill("#qEdA", "Antwort eingeben …");
+  edA.on("text-change", ()=>{ clearTimeout(TR.q.tm); TR.q.tm = setTimeout(()=>treadRender("q"), 500); });
   const tips = {"ql-bold":"Fett (Strg+B)","ql-italic":"Kursiv (Strg+I)","ql-underline":"Unterstrichen (Strg+U)","ql-strike":"Durchgestrichen","ql-color":"Schriftfarbe","ql-background":"Hervorheben (Hintergrundfarbe)","ql-script":"Tief-/Hochgestellt","ql-list":"Liste","ql-indent":"Einrücken","ql-align":"Ausrichtung","ql-blockquote":"Zitat","ql-link":"Link","ql-clean":"Formatierung entfernen","ql-header":"Überschrift","ql-size":"Schriftgröße"};
   document.querySelectorAll(".ql-toolbar button, .ql-toolbar .ql-picker").forEach(el=>{
     const k = Object.keys(tips).find(c=>el.classList.contains(c)); if(!k) return;
@@ -2093,12 +2127,45 @@ function ensureEditors(){
 }
 function edGet(ed){ return ed.getText().trim() ? ed.root.innerHTML : ""; }
 function edSet(ed, html){ ed.setContents(ed.clipboard.convert({html: sanitize(html)}), "silent"); }
+/* Vorlesetext für Tabellen im Editor: ein Feld pro Tabelle; gespeichert in den Einstellungen (für Leserinnen über shared_prefs) */
+const TR = { q:{drafts:new Map(), sig:""}, t:{drafts:new Map(), sig:""} };
+function treadOpen(kind, id){
+  const T = TR[kind]; T.drafts = new Map(); T.sig = null;
+  const pre = kind + ":" + id + "#";
+  if(id) Object.entries(state.tread || {}).forEach(([k,v])=>{ if(k.startsWith(pre)) T.drafts.set(k.slice(pre.length), v); });
+  treadRender(kind);
+}
+function treadEd(kind){ return kind === "q" ? edA : edT; }
+function treadRender(kind){
+  const ed = treadEd(kind), box = $(kind === "q" ? "qTread" : "tTread"), T = TR[kind];
+  if(!ed || !box) return;
+  const tables = [...ed.root.querySelectorAll("table")], keys = tables.map(tblKey);
+  const sig = keys.join("\u0001"); if(sig === T.sig) return; T.sig = sig;
+  box.hidden = !tables.length; if(!tables.length){ box.innerHTML = ""; return; }
+  box.innerHTML = `<div class="tread-note">🔊 <b>Vorlesen der Tabelle${tables.length > 1 ? "n" : ""}</b> – leer lassen, dann wird sie Zeile für Zeile mit den Spaltenüberschriften vorgelesen. Oder schreib einen eigenen Text, der stattdessen gelesen wird. Die Tabelle selbst bleibt unverändert.</div>`
+    + keys.map((k,i)=>`<div class="tread-item" data-k="${esc(k)}"><div class="tread-h">Tabelle ${i+1} <small>${k ? "(„" + esc(k.split("|").filter(Boolean).slice(0,3).join(" · ").slice(0,60)) + "“)" : ""}</small></div>
+      <textarea rows="3" aria-label="Vorlesetext für Tabelle ${i+1}" placeholder="${esc("Wird sonst so gelesen: " + tblSpeak(tables[i]).slice(0, 220))}">${esc(T.drafts.get(k) || "")}</textarea>
+      <div class="tread-row"><button type="button" class="btn" data-try>▶ Probehören</button></div></div>`).join("");
+  box.querySelectorAll(".tread-item").forEach((it,i)=>{
+    const k = it.dataset.k, ta = it.querySelector("textarea");
+    ta.addEventListener("input", ()=> T.drafts.set(k, ta.value));
+    it.querySelector("[data-try]").onclick = ()=>{ const t = [...ed.root.querySelectorAll("table")].find(x=>tblKey(x) === k); readTexts([ta.value.trim() || (t ? tblSpeak(t) : "")]); };
+  });
+}
+function treadSave(kind, id, html){
+  if(!id) return;
+  const pre = kind + ":" + id + "#", T = TR[kind], next = Object.assign({}, state.tread || {});
+  Object.keys(next).forEach(k=>{ if(k.startsWith(pre)) delete next[k]; });
+  const d = document.createElement("div"); d.innerHTML = sanitize(html);
+  d.querySelectorAll("table").forEach(t=>{ const k = tblKey(t), v = (T.drafts.get(k) || "").trim(); if(v) next[pre + k] = v; });
+  if(JSON.stringify(next) !== JSON.stringify(state.tread || {})){ state.tread = next; savePrefs(); }
+}
 function openEditor(q){
   if(!ensureEditors()) return;
   qState.editing = q ? q.id : "new";
   $("qEdTitle").textContent = q ? "Frage bearbeiten" : "Neue Frage";
   $("qCat").value = q ? (q.cat||"") : ($("qCat").value || (qState.cat !== "alle" && qState.cat !== QNOCAT ? qState.cat : ""));
-  edSet(edQ, q ? q.q_html : ""); edSet(edA, q ? q.a_html : "");
+  edSet(edQ, q ? q.q_html : ""); edSet(edA, q ? q.a_html : ""); treadOpen("q", q ? q.id : null);
   $("qEdMsg").textContent = "";
   $("qEditor").hidden = false;
   renderQ();   // bestehende Frage: Formular steht jetzt an ihrer Stelle
@@ -2117,8 +2184,8 @@ $("qEditor").addEventListener("submit", async e=>{
   if(editing && editing !== "new"){ rec.id = editing; const old = questions.find(x=>x.id===editing); rec.known = old ? old.known : false; }
   $("qSave").disabled = true;
   try{
-    await saveQuestion(rec);
-    if(editing === "new"){ edSet(edQ,""); edSet(edA,""); edQ.focus(); qMsg("Frage gespeichert. Du kannst gleich die nächste eingeben."); }
+    const saved = await saveQuestion(rec); treadSave("q", saved && saved.id, rec.a_html);
+    if(editing === "new"){ edSet(edQ,""); edSet(edA,""); treadOpen("q", null); edQ.focus(); qMsg("Frage gespeichert. Du kannst gleich die nächste eingeben."); }
     else { closeEditor(); qMsg("Änderung gespeichert."); }
     renderQ();
   }catch(err){ $("qEdMsg").textContent = writeError(err); $("qEdMsg").className = "msg err"; }
@@ -2244,12 +2311,12 @@ $("qOnlyMarked").onchange = e=>{ qState.onlyMarked = e.target.checked; renderQ()
 const L = { deck:[], i:0, shown:false, res:{}, source:[], kind:"q" };
 const LK = {
   q:{ items:()=>questions, cats:()=>qCats(), nocat:()=>QNOCAT, known:q=>!!q.known, setKnown:(q,ok)=>setKnown(q,ok),
-      front:q=>sanitize(q.q_html), back:q=>sanitize(q.a_html), frontText:q=>htmlToText(q.q_html), backText:q=>htmlToText(q.a_html),
+      front:q=>sanitize(q.q_html), back:q=>sanitize(q.a_html), frontText:q=>htmlToText(q.q_html, {speak:1, key:"q:"+q.id}), backText:q=>htmlToText(q.a_html, {speak:1, key:"q:"+q.id}),
       txt:{cat:"Kapitel", all:"Alle Kapitel", one:"Frage", many:"Fragen", open:"nur Fragen, die ich noch nicht gewusst habe", marked:"nur markierte Fragen (!)", auto:"Frage und Antwort automatisch vorlesen", show:"Antwort zeigen", div:"Antwort", empty:"Leg zuerst ein paar Prüfungsfragen an."} },
   t:{ items:()=>topics, cats:()=>tCats(), nocat:()=>TNOCAT, known:t=>!!(state.tknown && state.tknown[t.id]),
       setKnown:(t,ok)=>{ if(!state.tknown) state.tknown = {}; if(ok) state.tknown[t.id] = 1; else delete state.tknown[t.id]; savePrefs(); },
       front:t=>`<h2 class="ln-ttl">${esc(t.title)}</h2>`, back:t=>(t.img && imgUrls[t.img] ? `<p><img class="ln-timg" alt="" src="${esc(imgUrls[t.img])}"></p>` : "") + sanitize(t.body_html),
-      frontText:t=>t.title, backText:t=>htmlToText(t.body_html),
+      frontText:t=>t.title, backText:t=>htmlToText(t.body_html, {speak:1, key:"t:"+t.id}),
       txt:{cat:"Kategorie", all:"Alle Kategorien", one:"Karte", many:"Karten", open:"nur Karten, die ich noch nicht gewusst habe", marked:"nur markierte Karten (!)", auto:"Titel und Inhalt automatisch vorlesen", show:"Inhalt zeigen", div:"Inhalt", empty:"Leg zuerst ein paar Karten an."} }
 };
 const LX = ()=> LK[L.kind];
@@ -2661,6 +2728,7 @@ function ensureTopicEditor(){
   if(edT) return true;
   if(!window.Quill){ flash("Der Text-Editor konnte nicht geladen werden. Prüfe deine Internetverbindung und lade die Seite neu.", true); return false; }
   edT = makeQuill("#tEdBody", "Inhalt eingeben …", f=>setTImg(f));
+  edT.on("text-change", ()=>{ clearTimeout(TR.t.tm); TR.t.tm = setTimeout(()=>treadRender("t"), 500); });
   return true;
 }
 const tImg = {file:null, url:null, removed:false, current:""};
@@ -2690,7 +2758,7 @@ function openTopicEditor(t){
   $("tTitle").value = t ? t.title : "";
   if(tImg.url) URL.revokeObjectURL(tImg.url);
   tImg.file = null; tImg.url = null; tImg.removed = false; tImg.current = t ? (t.img||"") : ""; showTImg();
-  edT.setContents(edT.clipboard.convert({html: sanitize(t ? t.body_html : "")}), "silent");
+  edT.setContents(edT.clipboard.convert({html: sanitize(t ? t.body_html : "")}), "silent"); treadOpen("t", t ? t.id : null);
   $("tEdMsg").textContent = "";
   $("tEditor").hidden = false;
   renderT();
@@ -2712,11 +2780,11 @@ $("tEditor").addEventListener("submit", async e=>{
   try{
     if(tImg.file){ $("tSave").textContent = "Lade Bild hoch …"; upl = await uploadImage(tImg.file); rec.img = upl; }
     else if(tImg.removed && oldImg) rec.img = "";
-    const r = await saveTopic(rec);
+    const r = await saveTopic(rec); treadSave("t", r && r.id, rec.body_html);
     if(oldImg && (upl || tImg.removed)) removeImage(oldImg);
     if(tImg.url) URL.revokeObjectURL(tImg.url);
     tImg.file = null; tImg.url = null; tImg.removed = false; tImg.current = editing === "new" ? "" : (r.img || ""); showTImg();
-    if(editing === "new"){ $("tTitle").value = ""; edT.setContents([], "silent"); $("tTitle").focus(); tState.open.add(r.id); flash("Karte gespeichert. Du kannst gleich die nächste anlegen."); }
+    if(editing === "new"){ $("tTitle").value = ""; edT.setContents([], "silent"); treadOpen("t", null); $("tTitle").focus(); tState.open.add(r.id); flash("Karte gespeichert. Du kannst gleich die nächste anlegen."); }
     else { closeTopicEditor(); flash("Änderung gespeichert."); }
     renderT();
   }catch(err){ if(upl) removeImage(upl); $("tEdMsg").textContent = writeError(err); $("tEdMsg").className = "msg err"; }
@@ -3394,7 +3462,7 @@ function readQuestions(list){
   const one = ()=>{
     if(k >= list.length){ markReading(null); return; }
     const q = list[k++];
-    readTexts([ (list.length > 1 ? "Frage " + k + ". " : "") + htmlToText(q.q_html), "Antwort.", htmlToText(q.a_html) ], ()=> setTimeout(one, 500), ()=> markReading(q.id));
+    readTexts([ (list.length > 1 ? "Frage " + k + ". " : "") + htmlToText(q.q_html, {speak:1, key:"q:"+q.id}), "Antwort.", htmlToText(q.a_html, {speak:1, key:"q:"+q.id}) ], ()=> setTimeout(one, 500), ()=> markReading(q.id));
   };
   one();
 }
@@ -3404,7 +3472,7 @@ function readTopics(list){
   const one = ()=>{
     if(k >= list.length){ markReading(null); return; }
     const t = list[k++];
-    readTexts([ t.title + ".", htmlToText(t.body_html) ], ()=> setTimeout(one, 600), ()=> markReading(t.id));
+    readTexts([ t.title + ".", htmlToText(t.body_html, {speak:1, key:"t:"+t.id}) ], ()=> setTimeout(one, 600), ()=> markReading(t.id));
   };
   one();
 }
