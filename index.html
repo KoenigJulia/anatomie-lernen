@@ -1458,7 +1458,10 @@ function norm(s){ return String(s||"").toLowerCase().normalize("NFD").replace(/[
 function catsInOrder(){ const seen=[]; words.forEach(w=>{ const c=w.cat||NOCAT; if(!seen.includes(c)) seen.push(c); }); return seen; }
 /* Sortierung: Vokabeln A–Z nach Latein, Fragen und Themen nach Erstelldatum (älteste zuerst) */
 const byLat = (a,b)=> String(a.lat||"").localeCompare(String(b.lat||""), "de", {sensitivity:"base", numeric:true});
-function byCreated(list){ return list.map((x,i)=>[x,i]).sort((p,q)=> String(p[0].created_at||"").localeCompare(String(q[0].created_at||"")) || p[1]-q[1]).map(p=>p[0]); }
+// gleicher Zeitstempel (ältere Importe): nach id, damit jedes Gerät dieselbe Reihenfolge zeigt
+function byCreated(list){ const ms = x=>{ const t = Date.parse(x.created_at||""); return isNaN(t) ? 0 : t; };
+  const cmp = (a,b)=> a < b ? -1 : a > b ? 1 : 0;
+  return list.slice().sort((p,q)=> (ms(p) - ms(q)) || cmp(String(p.created_at||""), String(q.created_at||"")) || cmp(String(p.id), String(q.id))); }
 function stamps(n){ const t = Date.now(); return Array.from({length:n}, (_,i)=> new Date(t + i).toISOString()); }   // eindeutige Zeitstempel, damit die Reihenfolge erhalten bleibt
 /* Gleich benannte Kapitel in verschiedenen Überkapiteln: intern heißt das zweite z. B. "Knochen › Allgemein",
    angezeigt wird nur "Allgemein". */
@@ -1994,7 +1997,7 @@ function missingTable(err){ return /questions|relation|does not exist|schema cac
 const TABLE_HINT = "Die Tabelle für Prüfungsfragen fehlt noch. Führe in Supabase die Datei fragen-einrichten.sql aus (SQL Editor → New query → Run) und lade die Seite neu.";
 
 async function loadQuestions(){
-  let {data, error} = await sb.from("questions").select(QSEL).order("created_at", {ascending:true}).limit(5000);
+  let {data, error} = await sb.from("questions").select(QSEL).order("created_at", {ascending:true}).order("id", {ascending:true}).limit(5000);
   qReady = true;
   if(data) data = byCreated(data);
   if(error){ qLoadError = missingTable(error) ? TABLE_HINT : "Laden der Fragen fehlgeschlagen: " + error.message; renderQ(); return; }
@@ -2617,8 +2620,8 @@ const TTABLE_HINT = "Die Tabelle für Themenbereiche fehlt noch. Führe in Supab
 const tMissing = err=> /topics|relation|does not exist|schema cache|delete_topic/i.test((err && err.message) || "");
 
 async function loadTopics(){
-  let {data, error} = await sb.from("topics").select(TSELF()).order("created_at", {ascending:true}).limit(5000);
-  if(error && tHasImg && /img/i.test(error.message||"")){ tHasImg = false; ({data, error} = await sb.from("topics").select(TSELF()).order("created_at", {ascending:true}).limit(5000)); }
+  let {data, error} = await sb.from("topics").select(TSELF()).order("created_at", {ascending:true}).order("id", {ascending:true}).limit(5000);
+  if(error && tHasImg && /img/i.test(error.message||"")){ tHasImg = false; ({data, error} = await sb.from("topics").select(TSELF()).order("created_at", {ascending:true}).order("id", {ascending:true}).limit(5000)); }
   tReady = true;
   if(!error && tHasImg) await signUrls(data.map(t=>t.img));
   if(error){ tLoadError = tMissing(error) ? TTABLE_HINT : "Laden der Themen fehlgeschlagen: " + error.message; renderT(); return; }
