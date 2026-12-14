@@ -528,6 +528,7 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
     <div class="menu" id="profMenu" role="menu" hidden>
       <div class="pm-head"><b id="pmEmail"></b><span id="pmStats"></span></div>
       <button type="button" role="menuitem" id="pmAi">KI-Einstellungen</button>
+      <button type="button" role="menuitem" id="pmReload" title="Holt die neueste Version der Seite und alle Daten frisch vom Server">↻ Seite komplett neu laden</button>
       <button type="button" role="menuitem" id="pmLogout">Abmelden</button>
     </div>
   </div>
@@ -1961,6 +1962,17 @@ function toggleMenu(btn, menu, open){
   menu.hidden = !o; btn.setAttribute("aria-expanded", o);
 }
 $("profBtn").onclick = e=>{ e.stopPropagation(); updateProfile(); toggleMenu($("profBtn"), $("profMenu")); toggleMenu($("qExportBtn"), $("qExportMenu"), false); };
+/* Komplett neu laden ohne Cache: erst Einstellungen sichern, Browser-Caches leeren, dann mit neuer Adresse laden,
+   damit Browser und GitHub-Server garantiert die neueste index.html liefern. */
+async function hardReload(){
+  const b = $("pmReload"); b.disabled = true; b.textContent = "↻ Lädt neu …";
+  try{ if(prefsTimer){ clearTimeout(prefsTimer); await writePrefs(); } }catch(e){}
+  try{ if(window.caches){ const ks = await caches.keys(); await Promise.all(ks.map(k=>caches.delete(k))); } }catch(e){}
+  try{ if(navigator.serviceWorker){ const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r=>r.unregister())); } }catch(e){}
+  location.replace(location.pathname + "?neu=" + Date.now() + location.hash);
+}
+$("pmReload").onclick = ()=>{ toggleMenu($("profBtn"), $("profMenu"), false); hardReload(); };
+if(/[?&]neu=\d+/.test(location.search)){ try{ history.replaceState(null, "", location.pathname + location.hash); }catch(e){} flash && setTimeout(()=>flash("Seite wurde komplett neu geladen."), 800); }
 $("pmLogout").onclick = ()=>{ toggleMenu($("profBtn"), $("profMenu"), false); sb.auth.signOut(); };
 $("qExportBtn").onclick = e=>{ e.stopPropagation(); toggleMenu($("qExportBtn"), $("qExportMenu")); toggleMenu($("profBtn"), $("profMenu"), false); };
 document.addEventListener("click", e=>{
