@@ -431,6 +431,15 @@ body.readonly .cat-img-tools,body.readonly .ueber-tools,body.readonly .ph-edit,b
 .vc-status b{color:var(--ink)}
 .vc-status .vc-hit{color:#1f6b4f;font-weight:600}
 .vc-status .vc-err{color:#b23c17}
+.vc-live{font-size:15px;color:var(--ink);padding:6px 10px;border-radius:10px;background:var(--surface);border:1px solid var(--line);min-height:1.6em;overflow-wrap:anywhere}
+.vc-live.on{border-color:#b23c17;box-shadow:0 0 0 3px rgba(178,60,23,.12)}
+.vc-wait{color:var(--muted);font-style:italic}
+.vc-hist{list-style:none;margin:6px 0 2px;padding:0;display:flex;flex-wrap:wrap;gap:4px 14px}
+.vc-hist li{overflow-wrap:anywhere}
+.vc-hist li.ok{color:#1f6b4f;font-weight:600}
+.vc-hist li.x, .vc-hist li.no{color:var(--muted)}
+.vc-hist small{font-weight:400}
+.vc-msg{margin-top:4px}
 .tread{display:grid;gap:10px;margin:4px 0 12px;padding:12px;border:1px dashed var(--line);border-radius:12px;background:var(--surface)}
 .tread-h{font-weight:600;font-size:14px}
 .tread-h small{font-weight:400;color:var(--muted)}
@@ -3514,7 +3523,15 @@ function vcEls(){ const p = vcMode === "v" ? "vl" : "ln"; return { p, btn: $(p +
 function vcHelp(){ return vcMode === "v"
   ? "Sag: <b>Aufdecken</b> · <b>Gewusst</b> · <b>Nochmal</b> · <b>Weiter</b> · <b>Zurück</b> · <b>Vorlesen</b> · <b>Markieren</b> · <b>Beenden</b>"
   : "Sag: <b>Antwort</b> · <b>Gewusst</b> · <b>Nochmal</b> · <b>Weiter</b> · <b>Zurück</b> · <b>Vorlesen</b> · <b>Stopp</b> · <b>Markieren</b> · <b>Beenden</b>"; }
-function vcStatus(html, cls){ const E = vcEls(); E.st.hidden = false; E.st.innerHTML = (cls ? `<span class="${cls}">${html}</span>` : html); }
+let vcMsg = "", vcLive = "", vcHist = [];
+function vcRender(){
+  const E = vcEls(); E.st.hidden = false;
+  E.st.innerHTML = `<div class="vc-live${vcLive ? " on" : ""}">🎙 ${vcLive ? "„" + esc(vcLive) + " …“" : "<span class=\"vc-wait\">Sprich einfach – hier siehst du mit, was ankommt.</span>"}</div>`
+    + (vcHist.length ? `<ul class="vc-hist">${vcHist.map(x=>`<li class="${x.ok ? "ok" : x.cmd ? "no" : "x"}">${x.ok ? "✓" : x.cmd ? "–" : "?"} „${esc(x.t)}“${x.note ? ` <small>${esc(x.note)}</small>` : ""}</li>`).join("")}</ul>` : "")
+    + `<div class="vc-msg">${vcMsg}</div>`;
+}
+function vcStatus(html, cls){ vcMsg = cls ? `<span class="${cls}">${html}</span>` : html; vcRender(); }
+function vcHistAdd(t, ok, cmd, note){ vcHist.unshift({t, ok, cmd, note}); vcHist = vcHist.slice(0, 3); }
 function vcDo(cmd){
   const E = vcEls(), P = E.p, vis = id=> !$(id).hidden && !$(id).closest("[hidden]");
   const click = id=>{ if(vis(id)){ $(id).click(); return true; } return false; };
@@ -3542,25 +3559,29 @@ function vcDo(cmd){
 function vcHandle(text){
   const t = text.toLowerCase().replace(/[.,!?]/g, " ").replace(/\s+/g, " ").trim(); if(!t) return;
   const speaking = (synth && synth.speaking) || performance.now() < vcQuietUntil;
-  if(t.split(" ").length > 5){ if(!speaking) vcStatus(`Nicht verstanden: „${esc(text.trim())}“ – bitte nur ein, zwei Wörter. ` + vcHelp()); return; }
+  vcLive = "";
+  if(t.split(" ").length > 5){ if(!speaking){ vcHistAdd(text.trim(), false, null, "zu lang"); vcStatus("Bitte nur ein, zwei Wörter. " + vcHelp()); } else vcRender(); return; }
   for(const [cmd, re] of VC_CMDS){
     if(!re.test(t)) continue;
-    if(speaking && cmd !== "stop") return;  // die eigene Stimme der Seite nicht als Befehl werten
-    if(performance.now() - vcLast < 700) return; vcLast = performance.now();
+    if(speaking && cmd !== "stop"){ vcRender(); return; }  // die eigene Stimme der Seite nicht als Befehl werten
+    if(performance.now() - vcLast < 700){ vcRender(); return; } vcLast = performance.now();
     const ok = vcDo(cmd);
-    vcStatus(ok ? `✓ „${esc(text.trim())}“` : `„${esc(text.trim())}“ geht gerade nicht. ` + vcHelp(), ok ? "vc-hit" : "");
-    if(ok) setTimeout(()=>{ if(vcOn) vcStatus("🎤 Ich höre zu. " + vcHelp()); }, 1600);
+    vcHistAdd(text.trim(), ok, cmd, ok ? "" : "geht gerade nicht");
+    vcStatus(vcHelp());
     return;
   }
-  if(!speaking) vcStatus(`Nicht verstanden: „${esc(text.trim())}“. ` + vcHelp());
+  if(!speaking){ vcHistAdd(text.trim(), false, null, "kein Befehl"); vcStatus(vcHelp()); } else vcRender();
 }
 function vcSet(on){ vcOn = on; const E = vcEls(); E.btn.setAttribute("aria-pressed", on); E.btn.innerHTML = on ? '■<span class="vc-lbl"> Sprachsteuerung aus</span>' : '🎤<span class="vc-lbl"> Sprachsteuerung</span>'; E.btn.setAttribute("aria-label", on ? "Sprachsteuerung ausschalten" : "Sprachsteuerung einschalten"); if(!on) E.st.hidden = true; }
 function vcStop(){ if(!vc && !vcOn) return; const was = vcOn; if(vcMode) vcSet(false); vcOn = false; try{ vc && vc.abort(); }catch(e){} vc = null; return was; }
 function vcStart(mode){
   if(!VC_Rec) return;
   vcStop(); vcMode = mode;
-  vc = new VC_Rec(); vc.lang = "de-AT"; vc.continuous = true; vc.interimResults = false; vc.maxAlternatives = 3;
-  vc.onresult = e=>{ for(let i = e.resultIndex; i < e.results.length; i++){ if(e.results[i].isFinal){
+  vc = new VC_Rec(); vc.lang = "de-AT"; vc.continuous = true; vc.interimResults = true; vc.maxAlternatives = 3;
+  vc.onresult = e=>{
+    let live = ""; for(let i = e.resultIndex; i < e.results.length; i++){ if(!e.results[i].isFinal) live += e.results[i][0].transcript; }
+    if(live.trim() && vcOn){ vcLive = live.trim(); vcRender(); }
+    for(let i = e.resultIndex; i < e.results.length; i++){ if(e.results[i].isFinal){
     const r = e.results[i]; let best = r[0].transcript;
     for(let k = 0; k < r.length; k++){ if(VC_CMDS.some(([,re])=>re.test(r[k].transcript.toLowerCase()))){ best = r[k].transcript; break; } }
     vcHandle(best); } } };
@@ -3571,7 +3592,8 @@ function vcStart(mode){
   };
   const me = vc;
   vc.onend = ()=>{ if(vcOn && vc === me){ try{ me.start(); }catch(e){ setTimeout(()=>{ if(vcOn && vc === me){ try{ me.start(); }catch(_){ vcSet(false); } } }, 400); } } };
-  try{ vc.start(); vcSet(true); vcStatus("🎤 Ich höre zu. " + vcHelp()); }catch(e){ vcSet(false); }
+  vcHist = []; vcLive = "";
+  try{ vc.start(); vcSet(true); vcStatus(vcHelp()); }catch(e){ vcSet(false); }
 }
 ["ln","vl"].forEach(p=>{
   const b = $(p + "Voice"); if(!b) return;
