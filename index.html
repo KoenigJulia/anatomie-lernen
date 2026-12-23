@@ -425,6 +425,12 @@ body.readonly .cat-img-tools,body.readonly .ueber-tools,body.readonly .ph-edit,b
 .read-stop{position:fixed;right:calc(16px + env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:45;border-color:var(--mark);color:var(--mark);background:var(--surface);box-shadow:0 6px 20px rgba(0,0,0,.15)}
 .read-ctl{position:fixed;right:calc(16px + env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:45;display:flex;gap:6px;padding:6px;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 6px 20px rgba(0,0,0,.15)}
 .read-ctl .btn{white-space:nowrap}
+.vc-btn[aria-pressed="true"]{background:#b23c17;border-color:#b23c17;color:#fff}
+@media (max-width:600px){ .vc-lbl{display:none} .vc-btn{min-width:44px;padding-left:10px;padding-right:10px} }
+.vc-status{font-size:13.5px;color:var(--muted);padding-top:8px;padding-bottom:2px;line-height:1.45}
+.vc-status b{color:var(--ink)}
+.vc-status .vc-hit{color:#1f6b4f;font-weight:600}
+.vc-status .vc-err{color:#b23c17}
 .tread{display:grid;gap:10px;margin:4px 0 12px;padding:12px;border:1px dashed var(--line);border-radius:12px;background:var(--surface)}
 .tread-h{font-weight:600;font-size:14px}
 .tread-h small{font-weight:400;color:var(--muted)}
@@ -758,8 +764,10 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
     <b class="learn-title">Vokabeln lernen</b>
     <span class="ln-prog" id="vlProg"></span>
     <div class="ln-bar" aria-hidden="true"><i id="vlBarFill"></i></div>
+    <button class="btn vc-btn" type="button" id="vlVoice" aria-pressed="false" aria-label="Sprachsteuerung" hidden>🎤<span class="vc-lbl"> Sprachsteuerung</span></button>
     <button class="btn" type="button" id="vlClose">Beenden</button>
   </div></div>
+  <div class="vc-status wrap" id="vlVoiceStatus" aria-live="polite" hidden></div>
   <div class="wrap learn-body">
     <div class="ln-panel" id="vlSetup">
       <h2>Was möchtest du lernen?</h2>
@@ -810,8 +818,10 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
     <b class="learn-title">Lernmodus</b>
     <span class="ln-prog" id="lnProg"></span>
     <div class="ln-bar" aria-hidden="true"><i id="lnBarFill"></i></div>
+    <button class="btn vc-btn" type="button" id="lnVoice" aria-pressed="false" aria-label="Sprachsteuerung" hidden>🎤<span class="vc-lbl"> Sprachsteuerung</span></button>
     <button class="btn" type="button" id="lnClose">Beenden</button>
   </div></div>
+  <div class="vc-status wrap" id="lnVoiceStatus" aria-live="polite" hidden></div>
   <div class="wrap learn-body">
     <div class="ln-panel" id="lnSetup">
       <h2>Was möchtest du lernen?</h2>
@@ -3380,7 +3390,7 @@ const SPEAK_FIX = [
   [/(\d)\s?µm\b/g,"$1 Mikrometer"],[/(\d)\s?μm\b/g,"$1 Mikrometer"],[/(\d)\s?nm\b/g,"$1 Nanometer"],[/(\d)\s?mm\b/g,"$1 Millimeter"],[/(\d)\s?cm\b/g,"$1 Zentimeter"],
   [/(\d)\s?°C/g,"$1 Grad"],[/(\d)\s?%/g,"$1 Prozent"],[/(\d)\s?[x×]\s?(\d)/g,"$1 mal $2"],[/\bcm\b/g,"Zentimeter"],[/(\d)\s?m\b/g,"$1 Meter"],
   [/(\d)\s?[–-]\s?(\d)/g,"$1 bis $2"],
-  [/\s*(→|⇒|->|=>)\s*/g,", "],[/\s*(←|↔)\s*/g,", "],[/\s+[–—]\s+/g,", "],[/(\w)\/(\w)/g,"$1 oder $2"],
+  [/\s*(→|⇒|->|=>)\s*/g,", "],[/\s*(←|↔)\s*/g,", "],[/\s+[–—]\s+/g,", "],[/(\d)\s?\/\s?(\d)/g,"$1 zu $2"],[/\b(mg|µg|g|kg|ml|dl|l|mmol|IE|cm|mm|m|km)\s?\/\s?(kg|g|l|dl|ml|h|min|s|d|Tag|Woche|m²|m2)(?![A-Za-zÄÖÜäöü])/g,"$1 pro $2"],[/([A-Za-zÄÖÜäöüß\d])\s?\/\s?([A-Za-zÄÖÜäöüß])/g,"$1 zu $2"],
   [/\s*=\s*/g," gleich "],[/[„“"»«]/g,""],[/\s*\+\s*/g," und "]
 ];
 function speakPrep(text){ let t = String(text||""); SPEAK_FIX.forEach(([re, r])=>{ t = t.replace(re, r); }); return t; }
@@ -3481,6 +3491,100 @@ $("readStop").onclick = ()=>{ stopAll(); document.querySelectorAll(".stone.readi
 $("lnRead").onclick = ()=>{ const q = L.deck[L.i]; if(!q) return; const X = LX(); readTexts(L.shown ? [X.frontText(q)].concat(L.kind === "t" ? [] : ["Antwort."], [X.backText(q)]) : [X.frontText(q)]); };
 document.addEventListener("keydown", e=>{ if(!$("learn").hidden && !$("lnRun").hidden && (e.key==="v"||e.key==="V") && !e.target.matches("input,select,textarea")){ e.preventDefault(); $("lnRead").click(); } });
 document.addEventListener("keydown", e=>{ if(!$("learn").hidden && !$("lnRun").hidden && (e.key==="m"||e.key==="M") && !e.target.matches("input,select,textarea")){ e.preventDefault(); lnMark(); } });
+/* ================= Sprachsteuerung im Lernmodus =================
+   Kurze Befehle wie „Antwort“, „gewusst“, „nochmal“, „weiter“, „zurück“, „vorlesen“, „stopp“, „markieren“.
+   Nutzt die Spracherkennung des Browsers; nichts wird gespeichert. Während die Seite selbst vorliest,
+   werden nur Stopp-Befehle angenommen, damit sich die Seite nicht selbst steuert. */
+const VC_Rec = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+let vc = null, vcOn = false, vcMode = null, vcQuietUntil = 0, vcLast = 0;
+const VC_W = s=> new RegExp("(?<![a-zäöüß])(?:" + s + ")(?![a-zäöüß])");   // ganze Wörter, auch mit Umlauten
+const VC_CMDS = [
+  ["stop",  VC_W("stopp?|ruhe|leise|halt|pause")],
+  ["read",  VC_W("vorlesen|lies vor|lies|lesen")],
+  ["no",    VC_W("nicht gewusst|wusste ich nicht|weiß ich nicht|noch ?mal|falsch|nein")],
+  ["yes",   VC_W("gewusst|richtig|wusste ich|weiß ich|ja|stimmt")],
+  ["show",  VC_W("antwort|lösung|aufdecken|zeigen|zeig|umdrehen|auflösen")],
+  ["next",  VC_W("weiter|überspringen|nächste|nächstes")],
+  ["prev",  VC_W("zurück|vorherige|vorheriges|davor")],
+  ["mark",  VC_W("markieren|markier|rufzeichen|ausrufezeichen")],
+  ["repeat",VC_W("wiederholen")],
+  ["end",   VC_W("beenden|fertig|schluss")]
+];
+function vcEls(){ const p = vcMode === "v" ? "vl" : "ln"; return { p, btn: $(p + "Voice"), st: $(p + "VoiceStatus"), run: $(p + "Run"), end: $(p + "End") }; }
+function vcHelp(){ return vcMode === "v"
+  ? "Sag: <b>Aufdecken</b> · <b>Gewusst</b> · <b>Nochmal</b> · <b>Weiter</b> · <b>Zurück</b> · <b>Vorlesen</b> · <b>Markieren</b> · <b>Beenden</b>"
+  : "Sag: <b>Antwort</b> · <b>Gewusst</b> · <b>Nochmal</b> · <b>Weiter</b> · <b>Zurück</b> · <b>Vorlesen</b> · <b>Stopp</b> · <b>Markieren</b> · <b>Beenden</b>"; }
+function vcStatus(html, cls){ const E = vcEls(); E.st.hidden = false; E.st.innerHTML = (cls ? `<span class="${cls}">${html}</span>` : html); }
+function vcDo(cmd){
+  const E = vcEls(), P = E.p, vis = id=> !$(id).hidden && !$(id).closest("[hidden]");
+  const click = id=>{ if(vis(id)){ $(id).click(); return true; } return false; };
+  if(cmd === "stop"){ stopAll(); return true; }
+  if(!E.end.hidden){                         // Ende der Runde
+    if(cmd === "repeat" || cmd === "no") return click(P + "Repeat");
+    if(cmd === "yes" || cmd === "next") return click(P + "Again");
+    if(cmd === "end") return click(P + (vcMode === "v" ? "Done" : "Done"));
+    return false;
+  }
+  if(E.run.hidden){ if(cmd === "end") return click(P + "Close"); if(cmd === "next" || cmd === "yes" || cmd === "show") return click(P + "Start"); return false; }
+  switch(cmd){
+    case "show": return click(P + "Show");
+    case "yes": case "no":
+      if(vis(P + "Show")) $(P + "Show").click();          // ohne Aufdecken gleich bewerten
+      return click(P + (cmd === "yes" ? "Yes" : "No"));
+    case "next": return click(P + "Skip");
+    case "prev": return click(P + "Prev");
+    case "mark": if(vcMode === "v"){ vMark(); } else { lnMark(); } return true;
+    case "read": if(vcMode === "v"){ vSay(V.deck[V.i]); } else { $("lnRead").click(); } return true;
+    case "end": return click(P + "Close");
+  }
+  return false;
+}
+function vcHandle(text){
+  const t = text.toLowerCase().replace(/[.,!?]/g, " ").replace(/\s+/g, " ").trim(); if(!t) return;
+  const speaking = (synth && synth.speaking) || performance.now() < vcQuietUntil;
+  if(t.split(" ").length > 5){ if(!speaking) vcStatus(`Nicht verstanden: „${esc(text.trim())}“ – bitte nur ein, zwei Wörter. ` + vcHelp()); return; }
+  for(const [cmd, re] of VC_CMDS){
+    if(!re.test(t)) continue;
+    if(speaking && cmd !== "stop") return;  // die eigene Stimme der Seite nicht als Befehl werten
+    if(performance.now() - vcLast < 700) return; vcLast = performance.now();
+    const ok = vcDo(cmd);
+    vcStatus(ok ? `✓ „${esc(text.trim())}“` : `„${esc(text.trim())}“ geht gerade nicht. ` + vcHelp(), ok ? "vc-hit" : "");
+    if(ok) setTimeout(()=>{ if(vcOn) vcStatus("🎤 Ich höre zu. " + vcHelp()); }, 1600);
+    return;
+  }
+  if(!speaking) vcStatus(`Nicht verstanden: „${esc(text.trim())}“. ` + vcHelp());
+}
+function vcSet(on){ vcOn = on; const E = vcEls(); E.btn.setAttribute("aria-pressed", on); E.btn.innerHTML = on ? '■<span class="vc-lbl"> Sprachsteuerung aus</span>' : '🎤<span class="vc-lbl"> Sprachsteuerung</span>'; E.btn.setAttribute("aria-label", on ? "Sprachsteuerung ausschalten" : "Sprachsteuerung einschalten"); if(!on) E.st.hidden = true; }
+function vcStop(){ if(!vc && !vcOn) return; const was = vcOn; if(vcMode) vcSet(false); vcOn = false; try{ vc && vc.abort(); }catch(e){} vc = null; return was; }
+function vcStart(mode){
+  if(!VC_Rec) return;
+  vcStop(); vcMode = mode;
+  vc = new VC_Rec(); vc.lang = "de-AT"; vc.continuous = true; vc.interimResults = false; vc.maxAlternatives = 3;
+  vc.onresult = e=>{ for(let i = e.resultIndex; i < e.results.length; i++){ if(e.results[i].isFinal){
+    const r = e.results[i]; let best = r[0].transcript;
+    for(let k = 0; k < r.length; k++){ if(VC_CMDS.some(([,re])=>re.test(r[k].transcript.toLowerCase()))){ best = r[k].transcript; break; } }
+    vcHandle(best); } } };
+  vc.onerror = e=>{
+    if(e.error === "no-speech" || e.error === "aborted") return;
+    if(e.error === "not-allowed" || e.error === "service-not-allowed"){ vcSet(false); vcOn = false; vcStatus("Das Mikrofon ist blockiert. Erlaube es über das Schloss-Symbol in der Adresszeile (am iPad: Einstellungen → Safari → Mikrofon) und tipp nochmal auf 🎤.", "vc-err"); }
+    else if(e.error === "network"){ vcStatus("Die Spracherkennung braucht Internet.", "vc-err"); }
+  };
+  const me = vc;
+  vc.onend = ()=>{ if(vcOn && vc === me){ try{ me.start(); }catch(e){ setTimeout(()=>{ if(vcOn && vc === me){ try{ me.start(); }catch(_){ vcSet(false); } } }, 400); } } };
+  try{ vc.start(); vcSet(true); vcStatus("🎤 Ich höre zu. " + vcHelp()); }catch(e){ vcSet(false); }
+}
+["ln","vl"].forEach(p=>{
+  const b = $(p + "Voice"); if(!b) return;
+  b.hidden = !VC_Rec;
+  b.onclick = ()=>{ if(vcOn && vcMode === (p === "vl" ? "v" : "q")) vcStop(); else vcStart(p === "vl" ? "v" : "q"); };
+});
+// beim Schließen des Lernmodus abschalten; nach eigenem Vorlesen kurz nicht zuhören
+const _closeLearnVC = closeLearn; closeLearn = function(){ vcStop(); _closeLearnVC(); };
+$("lnClose").onclick = closeLearn; $("lnDone").onclick = closeLearn;
+const _closeVLearnVC = closeVLearn; closeVLearn = function(){ vcStop(); _closeVLearnVC(); };
+$("vlClose").onclick = closeVLearn; if($("vlDone")) $("vlDone").onclick = closeVLearn;
+setInterval(()=>{ if(vcOn && synth && synth.speaking) vcQuietUntil = performance.now() + 700; }, 150);
+
 
 
 /* ================= Textmarker: Text in Karten markieren, ohne den Editor zu öffnen ================= */
