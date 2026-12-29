@@ -434,6 +434,12 @@ body.readonly .cat-img-tools,body.readonly .ueber-tools,body.readonly .ph-edit,b
 .read-stop{position:fixed;right:calc(16px + env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:45;border-color:var(--mark);color:var(--mark);background:var(--surface);box-shadow:0 6px 20px rgba(0,0,0,.15)}
 .read-ctl{position:fixed;right:calc(16px + env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:45;display:flex;gap:6px;padding:6px;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 6px 20px rgba(0,0,0,.15)}
 .read-ctl .btn{white-space:nowrap}
+.gest-hint{flex-basis:100%;text-align:center;font-size:12.5px;color:var(--muted);margin:6px 0 0}
+#lnCard, #vlCard{touch-action:pan-y;position:relative}
+.gest-flash{position:absolute;inset:auto 0 18px 0;margin:auto;width:max-content;padding:8px 18px;border-radius:999px;font-weight:700;font-size:17px;color:#fff;pointer-events:none;animation:gestF .7s ease-out forwards;z-index:3}
+.gest-flash.yes{background:#1f6b4f}.gest-flash.no{background:#b23c17}.gest-flash.show{background:var(--accent)}
+@keyframes gestF{0%{opacity:0;transform:translateY(8px)}20%{opacity:1;transform:none}75%{opacity:1}100%{opacity:0}}
+@media (prefers-reduced-motion: reduce){ .gest-flash{animation-duration:1.2s} }
 mark.shit{background:#ffe066;color:#1a1a1a;border-radius:3px;padding:0 1px;box-shadow:0 0 0 1px rgba(180,140,0,.35)}
 .tread{display:grid;gap:10px;margin:4px 0 12px;padding:12px;border:1px dashed var(--line);border-radius:12px;background:var(--surface)}
 .tread-h{font-weight:600;font-size:14px}
@@ -477,7 +483,7 @@ mark.shit{background:#ffe066;color:#1a1a1a;border-radius:3px;padding:0 1px;box-s
 .ln-no{border-color:var(--mark);color:var(--mark)}
 .ln-yes{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;border-radius:4px;padding:0 5px;opacity:.65;margin-left:4px}
-.ln-nav{display:flex;gap:24px}
+.ln-nav{display:flex;gap:6px 24px;flex-wrap:wrap;justify-content:center}
 .ln-sum{font-size:16px;margin:0}
 @media (max-width:560px){ kbd{display:none} .lcard{padding:20px 16px} .lq{font-size:17px} }
 
@@ -800,6 +806,7 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
         <div class="ln-nav">
           <button class="linkbtn" type="button" id="vlPrev">‹ Vorherige</button>
           <button class="linkbtn" type="button" id="vlSkip">Überspringen ›</button>
+          <p class="gest-hint" hidden>✍️ Mit Stift oder Finger: <b>auf die Karte tippen</b> = aufdecken · <b>nach rechts wischen</b> = gewusst · <b>nach links</b> = nochmal</p>
         </div>
       </div>
     </div>
@@ -854,6 +861,7 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;borde
         <div class="ln-nav">
           <button class="linkbtn" type="button" id="lnPrev">‹ Vorherige</button>
           <button class="linkbtn" type="button" id="lnSkip">Überspringen ›</button>
+          <p class="gest-hint" hidden>✍️ Mit Stift oder Finger: <b>auf die Karte tippen</b> = aufdecken · <b>nach rechts wischen</b> = gewusst · <b>nach links</b> = nochmal</p>
         </div>
       </div>
     </div>
@@ -3542,6 +3550,42 @@ $("readStop").onclick = ()=>{ stopAll(); document.querySelectorAll(".stone.readi
 $("lnRead").onclick = ()=>{ const q = L.deck[L.i]; if(!q) return; const X = LX(); readTexts(L.shown ? [X.frontText(q)].concat(L.kind === "t" ? [] : ["Antwort."], [X.backText(q)]) : [X.frontText(q)]); };
 document.addEventListener("keydown", e=>{ if(!$("learn").hidden && !$("lnRun").hidden && (e.key==="v"||e.key==="V") && !e.target.matches("input,select,textarea")){ e.preventDefault(); $("lnRead").click(); } });
 document.addEventListener("keydown", e=>{ if(!$("learn").hidden && !$("lnRun").hidden && (e.key==="m"||e.key==="M") && !e.target.matches("input,select,textarea")){ e.preventDefault(); lnMark(); } });
+/* ===== Lernmodus mit Stift oder Finger: tippen = aufdecken, wischen rechts = gewusst, links = nochmal =====
+   (Doppeltippen/Drücken des Apple Pencil gibt Apple nur für eigene Apps frei, nicht für Webseiten.) */
+(function(){
+  const coarse = window.matchMedia && (matchMedia("(any-pointer: coarse)").matches || navigator.maxTouchPoints > 0);
+  if(coarse) document.querySelectorAll(".gest-hint").forEach(p=> p.hidden = false);
+  const flash = (card, cls, txt)=>{ const f = document.createElement("div"); f.className = "gest-flash " + cls; f.textContent = txt; card.appendChild(f); setTimeout(()=>f.remove(), 800); };
+  [["lnCard","ln"],["vlCard","vl"]].forEach(([cid, P])=>{
+    const card = $(cid); if(!card) return;
+    let s = null;
+    card.addEventListener("pointerdown", e=>{
+      if(e.pointerType === "mouse" || !e.isPrimary) return;
+      if(e.target.closest("button, a, input, select, textarea, summary, details, .hl-bar, img")) { s = null; return; }
+      s = { x:e.clientX, y:e.clientY, t:performance.now(), id:e.pointerId };
+    });
+    card.addEventListener("pointercancel", ()=>{ s = null; });
+    card.addEventListener("pointerup", e=>{
+      if(!s || e.pointerId !== s.id) return;
+      const dx = e.clientX - s.x, dy = e.clientY - s.y, dt = performance.now() - s.t; s = null;
+      const vis = id=> !$(id).hidden;
+      const revealed = vis(P + "Rate");
+      if(Math.abs(dx) > 70 && Math.abs(dx) > 2 * Math.abs(dy) && dt < 600){      // schnelles Wischen
+        try{ getSelection().removeAllRanges(); }catch(_){}
+        if(!revealed){ $(P + "Show").click(); flash(card, "show", "Aufgedeckt"); return; }
+        if(dx > 0){ flash(card, "yes", "✓ Gewusst"); setTimeout(()=> $(P + "Yes").click(), 120); }
+        else { flash(card, "no", "✗ Nochmal"); setTimeout(()=> $(P + "No").click(), 120); }
+        return;
+      }
+      if(Math.abs(dx) < 12 && Math.abs(dy) < 12 && dt < 500){                    // kurzes Tippen
+        const sel = String(getSelection && getSelection() || "");
+        if(sel.trim()) return;                                                  // gerade Text markiert (Textmarker)
+        if(!revealed && vis(P + "Show")) $(P + "Show").click();
+      }
+    });
+  });
+})();
+
 
 
 /* ================= Textmarker: Text in Karten markieren, ohne den Editor zu öffnen ================= */
