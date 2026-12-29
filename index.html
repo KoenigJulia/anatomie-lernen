@@ -434,6 +434,7 @@ body.readonly .cat-img-tools,body.readonly .ueber-tools,body.readonly .ph-edit,b
 .read-stop{position:fixed;right:calc(16px + env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:45;border-color:var(--mark);color:var(--mark);background:var(--surface);box-shadow:0 6px 20px rgba(0,0,0,.15)}
 .read-ctl{position:fixed;right:calc(16px + env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:45;display:flex;gap:6px;padding:6px;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 6px 20px rgba(0,0,0,.15)}
 .read-ctl .btn{white-space:nowrap}
+mark.shit{background:#ffe066;color:#1a1a1a;border-radius:3px;padding:0 1px;box-shadow:0 0 0 1px rgba(180,140,0,.35)}
 .tread{display:grid;gap:10px;margin:4px 0 12px;padding:12px;border:1px dashed var(--line);border-radius:12px;background:var(--surface)}
 .tread-h{font-weight:600;font-size:14px}
 .tread-h small{font-weight:400;color:var(--muted)}
@@ -1483,6 +1484,37 @@ const editIcon = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" st
 const delIcon = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
 function esc(s){ return String(s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function norm(s){ return String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,""); }
+/* Suche: mehrere Begriffe (alle müssen vorkommen, egal wo und auch mitten im Wort), ohne Rücksicht auf Groß/klein, Umlaute, ß */
+function normS(s){ return norm(s).replace(/ß/g, "ss").replace(/[\u00a0\s]+/g, " "); }
+function searchTerms(s){ const t = normS(s).replace(/["„“]/g, " ").trim(); return t ? [...new Set(t.split(" ").filter(Boolean))] : []; }
+function matchTerms(terms, ...texts){ if(!terms.length) return true; const hay = texts.map(normS).join(" \n "); return terms.every(t=>hay.includes(t)); }
+const HIT_CH = {a:"aàáâãäå", e:"eèéêë", i:"iìíîï", o:"oòóôõöø", u:"uùúûü", c:"cç", n:"nñ", y:"yýÿ"};
+function hitRegex(terms){
+  if(!terms.length) return null;
+  const pat = t=>{ let out = ""; for(let i = 0; i < t.length; i++){
+    if(t[i] === "s" && t[i+1] === "s"){ out += "(?:ss|ß)"; i++; continue; }
+    const ch = t[i]; out += HIT_CH[ch] ? "[" + HIT_CH[ch] + "]" : ch.replace(/[.*+?^${}()|[\]\\\/-]/g, "\\$&"); }
+    return out; };
+  return new RegExp("(" + terms.slice().sort((a,b)=>b.length-a.length).map(pat).join("|") + ")", "gi");
+}
+// Treffer im angezeigten Text mit <mark class="shit"> hervorheben (nur Anzeige, wird nie gespeichert)
+function markHits(root, re){
+  if(!root || !re) return 0; let n = 0;
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: x=> x.parentElement && x.parentElement.closest("mark.shit, button, script, style, textarea") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+  const nodes = []; while(w.nextNode()) nodes.push(w.currentNode);
+  nodes.forEach(tn=>{
+    const s = tn.data; re.lastIndex = 0; if(!re.test(s)) return; re.lastIndex = 0;
+    const f = document.createDocumentFragment(); let last = 0, m;
+    while((m = re.exec(s))){ if(!m[0]){ re.lastIndex++; continue; }
+      if(m.index > last) f.appendChild(document.createTextNode(s.slice(last, m.index)));
+      const mk = document.createElement("mark"); mk.className = "shit"; mk.textContent = m[0]; f.appendChild(mk); n++;
+      last = m.index + m[0].length; }
+    if(last < s.length) f.appendChild(document.createTextNode(s.slice(last)));
+    tn.replaceWith(f);
+  });
+  return n;
+}
+function stripHits(el){ const c = el.cloneNode(true); c.querySelectorAll("mark.shit").forEach(m=> m.replaceWith(document.createTextNode(m.textContent))); c.normalize(); return c.innerHTML; }
 function catsInOrder(){ const seen=[]; words.forEach(w=>{ const c=w.cat||NOCAT; if(!seen.includes(c)) seen.push(c); }); return seen; }
 /* Sortierung: Vokabeln A–Z nach Latein, Fragen und Themen nach Erstelldatum (älteste zuerst) */
 const byLat = (a,b)=> String(a.lat||"").localeCompare(String(b.lat||""), "de", {sensitivity:"base", numeric:true});
@@ -1536,7 +1568,7 @@ function render(){
   const out=$("out"); out.innerHTML=""; visible=[];
   if(!ready && !words.length){ out.innerHTML = `<div class="empty"><b>Lade deine Begriffe …</b>Einen Moment.</div>`; return; }
   if(!words.length){ out.innerHTML = `<div class="empty"><b>Noch keine Begriffe</b>Trag oben deinen ersten lateinischen Begriff mit Übersetzung ein. Er erscheint dann hier, nach Kapiteln sortiert.</div>`; return; }
-  const q = norm(state.q.trim()); let shown=0;
+  const q = norm(state.q.trim()); const vTerms = searchTerms(state.q), vRe = hitRegex(vTerms); let shown=0;
   const groupNames = [...new Set(cats.map(c=>parents[c]).filter(Boolean))];
   $("vgroups").innerHTML = groupNames.map(g=>`<option value="${esc(g)}">`).join("");
   const hasGroups = groupNames.length > 0;
@@ -1583,7 +1615,7 @@ function render(){
   ordered.forEach(cat=>{
     if(state.cat!=="alle" && state.cat!==cat) return;
     const grp = G[parents[cat]||""];
-    const items = words.filter(w=>(w.cat||NOCAT)===cat && (!state.onlyMarked || isMarked(w.id)) && (!q || norm(w.lat).includes(q) || norm(w.de).includes(q))).sort(byLat);
+    const items = words.filter(w=>(w.cat||NOCAT)===cat && (!state.onlyMarked || isMarked(w.id)) && matchTerms(vTerms, w.lat, w.de)).sort(byLat);
     if(!items.length) return; shown += items.length;
     if(grp.sec && !grp.added){ out.appendChild(grp.sec); grp.added = true; }
     const sec=document.createElement("section"); sec.className="cat";
@@ -1675,6 +1707,7 @@ function render(){
     b.hidden = !!q || state.onlyMarked;
     b.onclick = ()=>{ if(anyOpen) setColl("vok", chaps, true); else { setColl("vok", chaps, false); setColl("vg", [g], false); } render(); };
   });
+  if(vRe) out.querySelectorAll(".lat .w, .de").forEach(el=> markHits(el, vRe));
   if(!shown) out.innerHTML = state.onlyMarked && !state.q.trim() ? `<div class="empty"><b>Keine markierten Vokabeln</b>Tipp bei einer Vokabel auf das <b>!</b>, um sie zu markieren.</div>` : `<div class="empty"><b>Nichts gefunden</b>Kein Begriff passt zu „${esc(state.q)}“${state.onlyMarked?" unter den markierten":""}.</div>`;
   const vc = cats.filter(c=>state.cat==="alle"||state.cat===c);
   const hideC = !vc.length || !!state.q.trim() || !words.length;
@@ -2214,12 +2247,12 @@ $("qEditor").addEventListener("submit", async e=>{
 /* ================= Steine anzeigen ================= */
 function qCats(){ const s=[]; questions.forEach(q=>{ const c=q.cat||QNOCAT; if(!s.includes(c)) s.push(c); }); return s; }
 function qFiltered(){
-  const t = norm(qState.q.trim());
+  const terms = searchTerms(qState.q);
   return questions.filter(q=>
     (qState.cat==="alle" || (q.cat||QNOCAT)===qState.cat) &&
     (!qState.onlyOpen || !q.known) &&
     (!qState.onlyMarked || markIn("q", q.id)) && colorMatch("q", q.id, qState.color) &&
-    (!t || norm(htmlToText(q.q_html)).includes(t) || norm(htmlToText(q.a_html)).includes(t)));
+    matchTerms(terms, htmlToText(q.q_html), htmlToText(q.a_html)));
 }
 function renderQChips(cats){
   const box = $("qChips"); box.innerHTML = "";
@@ -2247,6 +2280,8 @@ function renderQ(){
   if(!list.length){ out.innerHTML = `<div class="empty q-empty"><b>Nichts gefunden</b>Keine Frage passt zu deiner Auswahl.</div>`; return; }
   const searching = !!qState.q.trim() || qState.onlyMarked || qState.color.length > 0;
   const groups = cats.filter(c=>list.some(q=>(q.cat||QNOCAT)===c));
+  const qTerms = searchTerms(qState.q), qRe = hitRegex(qTerms);
+  if(qState.hitKey !== qTerms.join(" ")){ qState.hitKey = qTerms.join(" "); qState.hitHide = new Set(); }
   groups.forEach(c=>{
   const items = applyOrder(list.filter(q=>(q.cat||QNOCAT)===c), "q", c);
   const coll = !searching && isColl("q", c);
@@ -2259,7 +2294,9 @@ function renderQ(){
   const box = sec.querySelector(".stones"); box.hidden = coll;
   items.forEach((q, qi)=>{
     if(qState.editing === q.id){ editorInline($("qEditor"), box); return; }
-    const open = qState.open.has(q.id), confirming = qState.confirmDel === q.id;
+    const inA = qTerms.length > 0 && qTerms.some(t=>normS(htmlToText(q.a_html)).includes(t));   // Treffer in der Antwort → Antwort aufklappen
+    const autoOpen = inA && !qState.hitHide.has(q.id);
+    const open = qState.open.has(q.id) || autoOpen, confirming = qState.confirmDel === q.id;
     const st = document.createElement("article"); const qm = markIn("q", q.id); st.className = "stone" + (q.known ? " known" : "") + (qm ? " marked" : "") + (colorOf("q", q.id) ? " colored" : "");
     st.innerHTML = `<div class="st-head"><span class="st-cat"></span><button type="button" class="st-known${q.known?" on":""}" title="Als gewusst markieren">${q.known?"✓ gewusst":"offen"}</button></div>
       <div class="st-q ql-editor rich"></div>
@@ -2279,7 +2316,8 @@ function renderQ(){
     st.querySelector(".st-cat").textContent = "Frage " + (qi+1);
     st.querySelector(".st-q").innerHTML = sanitize(q.q_html);
     st.querySelector(".st-a").innerHTML = sanitize(q.a_html);
-    st.querySelector(".st-toggle").onclick = ()=>{ open ? qState.open.delete(q.id) : qState.open.add(q.id); renderQ(); };
+    st.querySelector(".st-toggle").onclick = ()=>{ if(open){ qState.open.delete(q.id); if(autoOpen) qState.hitHide.add(q.id); } else { qState.open.add(q.id); qState.hitHide.delete(q.id); } renderQ(); };
+    if(qRe){ markHits(st.querySelector(".st-q"), qRe); markHits(st.querySelector(".st-a"), qRe); }
     st.querySelector(".st-read").onclick = ()=> readQuestions([q]);
     st.querySelector(".st-mem").onclick = ()=> openMem("q", items, qi);
     st.dataset.qid = q.id;
@@ -2813,11 +2851,11 @@ $("tEditor").addEventListener("submit", async e=>{
 /* Anzeige */
 function tCats(){ const s=[]; topics.forEach(t=>{ const c=t.cat||TNOCAT; if(!s.includes(c)) s.push(c); }); return s; }
 function tFiltered(){
-  const q = norm(tState.q.trim());
+  const terms = searchTerms(tState.q);
   return topics.filter(t=>
     (tState.cat==="alle" || (t.cat||TNOCAT)===tState.cat) &&
     (!tState.onlyMarked || markIn("t", t.id)) && colorMatch("t", t.id, tState.color) &&
-    (!q || norm(t.title).includes(q) || norm(htmlToText(t.body_html)).includes(q)));
+    matchTerms(terms, t.title, htmlToText(t.body_html)));
 }
 function renderTChips(cats){
   const box = $("tChips"); box.innerHTML = "";
@@ -2843,6 +2881,8 @@ function renderT(){
   const list = tFiltered();
   if(!list.length){ out.innerHTML = `<div class="empty"><b>Nichts gefunden</b>Keine Karte passt zu deiner Suche.</div>`; return; }
   const searching = !!tState.q.trim() || tState.onlyMarked || tState.color.length > 0;
+  const tTerms = searchTerms(tState.q), tRe = hitRegex(tTerms);
+  if(tState.hitKey !== tTerms.join(" ")){ tState.hitKey = tTerms.join(" "); tState.hitHide = new Set(); }
   const groups = cats.filter(c=>list.some(t=>(t.cat||TNOCAT)===c));
   groups.forEach(c=>{
     const items = applyOrder(list.filter(t=>(t.cat||TNOCAT)===c), "t", c);
@@ -2878,7 +2918,9 @@ function renderT(){
     const box = sec.querySelector(".stones"); box.hidden = coll;
     items.forEach((t, tIdx)=>{
       if(tState.editing === t.id){ editorInline($("tEditor"), box); return; }
-      const open = tState.open.has(t.id), confirming = tState.confirmDel === t.id;
+      const inB = tTerms.length > 0 && tTerms.some(x=>normS(htmlToText(t.body_html)).includes(x));   // Treffer im Inhalt → aufklappen
+      const autoOpen = inB && !tState.hitHide.has(t.id);
+      const open = tState.open.has(t.id) || autoOpen, confirming = tState.confirmDel === t.id;
       const card = document.createElement("article"); const tm = markIn("t", t.id); card.className = "stone tcard" + (tm ? " marked" : "") + (colorOf("t", t.id) ? " colored" : "");
       const src = t.img ? (imgUrls[t.img] || "") : "";
       card.innerHTML = `<div class="t-head"><h3 class="t-title"></h3>${src && !open ? `<img class="t-mini" alt="" src="${esc(src)}">` : ""}</div>
@@ -2898,7 +2940,8 @@ function renderT(){
         </div>`;
       card.querySelector(".t-title").textContent = t.title;
       card.querySelector(".st-a").innerHTML = sanitize(t.body_html);
-      const tog = ()=>{ open ? tState.open.delete(t.id) : tState.open.add(t.id); renderT(); };
+      const tog = ()=>{ if(open){ tState.open.delete(t.id); if(autoOpen) tState.hitHide.add(t.id); } else { tState.open.add(t.id); tState.hitHide.delete(t.id); } renderT(); };
+      if(tRe){ markHits(card.querySelector(".t-title"), tRe); markHits(card.querySelector(".st-a"), tRe); }
       card.querySelector(".st-toggle").onclick = tog;
       card.querySelector(".t-head").onclick = tog;
       const ti = card.querySelector(".t-img"); if(ti) ti.onclick = ()=> openImage(src, t.title, "");
@@ -3558,7 +3601,7 @@ hlBar.addEventListener("click", async e=>{
   const area = hlArea, color = b.dataset.hl;
   if(!hlApply(hlRange, area, color)){ hlHide(); return; }
   window.getSelection().removeAllRanges(); hlHide();
-  const html = area.innerHTML;
+  const html = stripHits(area);
   try{
     const st = area.closest(".stone");
     if(st && st.dataset.qid){
